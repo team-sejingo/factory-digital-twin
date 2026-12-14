@@ -7,6 +7,7 @@ public class FactoryTwin : ModuleRules
 	public FactoryTwin(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+        RuntimeDependencies.Add("$(ProjectDir)/Content/Simulation/FactoryTwin_Replay.json", StagedFileType.UFS);
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "UMG" });
 

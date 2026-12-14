@@ -50,12 +50,29 @@ FReply UTwinBadgeWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, co
 	return FReply::Handled();
 }
 
+void UTwinBadgeWidget::NativeTick(const FGeometry& Geometry,float Delta)
+{
+    Super::NativeTick(Geometry,Delta);
+    const auto* Sim=USimulationSubsystem::Get(this);
+    const bool Active=Sim && Sim->GetMode()==ETwinViewMode::Simulation;
+    if(Active || bWasSimulation) RefreshBadge();
+    bWasSimulation=Active;
+}
+
 void UTwinBadgeWidget::RefreshBadge()
 {
 	if (!BadgeBorder || !TxtBadge || StationId.IsNone())
 	{
 		return;
 	}
+    if(const auto* Sim=USimulationSubsystem::Get(this); Sim && Sim->GetMode()==ETwinViewMode::Simulation)
+    {
+        const auto Op=Sim->GetStationOperationAt(StationId,Sim->GetTimeSec());
+        const TCHAR* State=Op==EOperationState::Working?TEXT("WORK"):Op==EOperationState::Complete?TEXT("BLOCK"):TEXT("IDLE");
+        TxtBadge->SetText(FText::FromString(FString::Printf(TEXT("%s · %s"),*StationId.ToString(),State)));
+        TxtBadge->SetColorAndOpacity(TwinPalette::AccentText()); BadgeBorder->SetBrushColor(FLinearColor::White);
+        return;
+    }
 	const double StartSeconds = FPlatformTime::Seconds();
 	UTwinPerfSubsystem::TwinCount(this, ETwinPerfCounter::BadgeRefresh);
 

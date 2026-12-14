@@ -10,6 +10,11 @@
 #include "TwinBridgeSubsystem.h"
 #include "TwinAlarmSubsystem.h"
 #include "TwinPalette.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/Button.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 
 #define LOCTEXT_NAMESPACE "TwinStatusBar"
 
@@ -24,6 +29,8 @@ namespace
 void UTwinStatusBarWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+	BuildNavigation();
+	if(auto* Sim=USimulationSubsystem::Get(this)) Sim->OnModeChanged.AddUniqueDynamic(this,&UTwinStatusBarWidget::ModeChanged);
 
 	if (UFactoryApiSubsystem* Api = UFactoryApiSubsystem::Get(this))
 	{
@@ -45,6 +52,7 @@ void UTwinStatusBarWidget::NativeConstruct()
 
 void UTwinStatusBarWidget::NativeDestruct()
 {
+	if(auto* Sim=USimulationSubsystem::Get(this)) Sim->OnModeChanged.RemoveDynamic(this,&UTwinStatusBarWidget::ModeChanged);
 	if (UFactoryApiSubsystem* Api = UFactoryApiSubsystem::Get(this))
 	{
 		Api->OnServerLostChanged.RemoveDynamic(this, &UTwinStatusBarWidget::HandleServerLostChanged);
@@ -62,6 +70,19 @@ void UTwinStatusBarWidget::NativeDestruct()
 
 void UTwinStatusBarWidget::RefreshAll()
 {
+	const auto* Sim=USimulationSubsystem::Get(this);
+	if(Sim && Sim->GetMode()==ETwinViewMode::Simulation)
+	{
+		if(TxtMode) TxtMode->SetText(FText::FromString(TEXT("● SIMULATED")));
+		if(TxtLink) {TxtLink->SetText(FText::FromString(TEXT("가상 재생"))); TxtLink->SetColorAndOpacity(TwinPalette::AccentText());}
+		if(TxtLastReceive) TxtLastReceive->SetText(FText::FromString(TEXT("현장 데이터 별도 수신 중")));
+		if(TxtClock) TxtClock->SetText(FText::FromString(FString::Printf(TEXT("T+%.0f초"),Sim->GetTimeSec())));
+		if(TxtRelay) TxtRelay->SetVisibility(ESlateVisibility::Collapsed);
+		if(AlarmBadge) AlarmBadge->SetVisibility(ESlateVisibility::Collapsed);
+		return;
+	}
+	if(TxtRelay) TxtRelay->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+	if(AlarmBadge) AlarmBadge->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 	const UFactoryApiSubsystem* Api = UFactoryApiSubsystem::Get(this);
 	const bool bServer = Api && Api->IsEnabled();
 
@@ -123,7 +144,7 @@ void UTwinStatusBarWidget::RefreshLink()
 
 void UTwinStatusBarWidget::HandleServerLostChanged(bool bLost)
 {
-	RefreshLink(); // 끊기는 순간 바로 (1초 타이머를 기다리지 않음)
+	RefreshAll(); // Respect the current page even when a live callback arrives.
 }
 
 void UTwinStatusBarWidget::HandleTick1s()
@@ -201,7 +222,55 @@ void UTwinStatusBarWidget::RefreshAlarm()
 
 void UTwinStatusBarWidget::HandleAlarmsChanged()
 {
-	RefreshAlarm(); // 알림이 생기는 순간 바로
+	RefreshAll(); // Live alarms must not overwrite the simulation header.
+}
+
+void UTwinStatusBarWidget::BuildNavigation()
+{
+    UHorizontalBox* H=nullptr;
+    WidgetTree->ForEachWidget([&](UWidget* W){if(auto* Row=Cast<UHorizontalBox>(W); Row && Row->GetName().StartsWith(TEXT("GT25_Status"))) H=Row;});
+    if(!H || LiveTab) return;
+    TArray<UWidget*> OldTabs;
+    for(auto* W:H->GetAllChildren()) if(W->GetName().StartsWith(TEXT("GT25_Tab"))) OldTabs.Add(W);
+    for(auto* W:OldTabs) H->RemoveChild(W);
+    // Rebuild the row order once; adding at a specific index after Slate construction is unreliable.
+    const auto Tail=H->GetAllChildren();
+    struct FSlot { UWidget* W; FSlateChildSize Size; FMargin Pad; EHorizontalAlignment H; EVerticalAlignment V; };
+    TArray<FSlot> Saved;
+    for(int32 I=2;I<Tail.Num();++I)
+    {
+        auto* S=CastChecked<UHorizontalBoxSlot>(Tail[I]->Slot);
+        Saved.Add({Tail[I],S->GetSize(),S->GetPadding(),S->GetHorizontalAlignment(),S->GetVerticalAlignment()});
+        Tail[I]->RemoveFromParent();
+    }
+    for(int32 I=0;I<2;++I)
+    {
+        auto* B=WidgetTree->ConstructWidget<UButton>();
+        auto* T=WidgetTree->ConstructWidget<UTextBlock>();
+        T->SetText(FText::FromString(I==0?TEXT("현장 관제"):TEXT("시뮬레이션")));
+        FSlateFontInfo F=TxtMode->GetFont(); F.Size=12; T->SetFont(F); B->AddChild(T);
+        auto* S=H->AddChildToHorizontalBox(B); S->SetPadding(FMargin(I==0?20:4,0,0,0)); S->SetVerticalAlignment(VAlign_Center);
+        if(I==0){LiveTab=B; B->OnClicked.AddDynamic(this,&UTwinStatusBarWidget::LiveClicked);}
+        else {SimTab=B; B->OnClicked.AddDynamic(this,&UTwinStatusBarWidget::SimClicked);}
+    }
+    for(const auto& Item:Saved){auto* S=H->AddChildToHorizontalBox(Item.W); S->SetSize(Item.Size); S->SetPadding(Item.Pad); S->SetHorizontalAlignment(Item.H); S->SetVerticalAlignment(Item.V);}
+    ModeChanged(USimulationSubsystem::Get(this)?USimulationSubsystem::Get(this)->GetMode():ETwinViewMode::Live);
+}
+void UTwinStatusBarWidget::LiveClicked(){if(auto* S=USimulationSubsystem::Get(this)) S->SetMode(ETwinViewMode::Live);}
+void UTwinStatusBarWidget::SimClicked(){if(auto* S=USimulationSubsystem::Get(this)) S->SetMode(ETwinViewMode::Simulation);}
+void UTwinStatusBarWidget::ModeChanged(ETwinViewMode Mode)
+{
+    for(UButton* B:{LiveTab.Get(),SimTab.Get()}) if(B)
+    {
+        const bool Active=(B==LiveTab)==(Mode==ETwinViewMode::Live);
+        FButtonStyle Style=B->GetStyle();
+        Style.SetNormal(FSlateRoundedBoxBrush(Active?TwinPalette::Accent():FLinearColor::Transparent,4.f));
+        Style.SetHovered(FSlateRoundedBoxBrush(Active?TwinPalette::AccentDeep():TwinPalette::Selected(),4.f));
+        Style.SetPressed(FSlateRoundedBoxBrush(TwinPalette::AccentDeep(),4.f));
+        Style.NormalPadding=FMargin(12,6); Style.PressedPadding=Style.NormalPadding; B->SetStyle(Style);
+        if(auto* T=Cast<UTextBlock>(B->GetContent())) T->SetColorAndOpacity(Active?FLinearColor::White:TwinPalette::Text());
+    }
+    RefreshAll();
 }
 
 #undef LOCTEXT_NAMESPACE

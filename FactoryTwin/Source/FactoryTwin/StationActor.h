@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -39,6 +39,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Station")
 	FStationState GetViewState() const { return ViewState; }
 
+	void SetSimOverride(bool bEnabled);
+	void ApplySimOperation(EOperationState Operation);
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -78,6 +80,8 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> LampMID;
 
 	FStationState ViewState;
+	bool bSimOverride=false;
+	EOperationState SimOperation=EOperationState::Idle;
 
 	UFUNCTION()
 	void HandleStationChanged(const FStationState& NewState);
