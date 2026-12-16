@@ -137,8 +137,10 @@ void UTwinCommandBarWidget::HandleTick()
 void UTwinCommandBarWidget::HandleStopClicked()
 {
 	if(const auto* S=USimulationSubsystem::Get(this); S && S->GetMode()!=ETwinViewMode::Live) return;
-	// 실습 10에서 확인 창 → UDP 47801 {"t":"req","n":…,"k":"STOP"} 으로 바꾼다
-	UE_LOG(LogTemp, Display, TEXT("[TwinCmd] 정지 요청 준비됨 (보내기는 실습 10)"));
+	// UDP 47801 → 중계(relay_mqtt.py) → 브로커 → 엣지. 답은 [TwinBridge] 로그, 결과는 /state의 mv로 본다
+	UTwinBridgeSubsystem* Bridge = UTwinBridgeSubsystem::Get(this);
+	const bool bSent = Bridge && Bridge->SendRequest(TEXT("STOP"));
+	UE_LOG(LogTemp, Display, TEXT("[TwinCmd] 정지 요청 %s"), bSent ? TEXT("보냄") : TEXT("보내지 못함"));
 }
 
 void UTwinCommandBarWidget::HandleSeenClicked()

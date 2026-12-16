@@ -45,6 +45,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Twin|Bridge")
 	int32 ListenPort = 47800;
 
+	// 언리얼 → 중계(relay_mqtt.py). 버튼 요청을 보내는 포트
+	UPROPERTY(Config, EditAnywhere, Category = "Twin|Bridge")
+	int32 RequestPort = 47801;
+
 	// cam · pose 에는 AGV 이름이 없으므로 받은 값은 이 AGV에 넣는다 (AGV는 한 대)
 	UPROPERTY(Config, EditAnywhere, Category = "Twin|Bridge")
 	FName AgvId = TEXT("AGV-001");
@@ -123,6 +127,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Twin|Bridge")
 	FOnRelayLostChanged OnRelayLostChanged;
 
+	// 현장 요청을 중계로 보낸다: {"t":"req","n":1,"k":"STOP"} 또는 {"t":"req","n":2,"k":"GO","to":"P3"}
+	// true는 "보냈다"일 뿐이다. 실제 결과는 /state의 mv가 바뀌는 것으로 확인한다
+	bool SendRequest(const FString& Kind, const FString& To = TEXT(""));
+
 	static UTwinBridgeSubsystem* Get(const UObject* WorldContextObject);
 
 private:
@@ -137,6 +145,7 @@ private:
 	int32 LastCamSeq = -1;
 	int32 LastPoseSeq = -1;
 	int32 DroppedLate = 0;
+	int32 LastRequestN = 0; // 보낸 요청 번호 (Play마다 1부터)
 
 	bool bRelayLost = false;
 	bool bRelayCameraOk = true;

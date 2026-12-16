@@ -187,6 +187,7 @@ void UFactoryStateSubsystem::ApplyAgvUpdate(const FAgvState& Update)
 	Stored.BatteryLevel = Update.BatteryLevel;
 	Stored.BatteryVolt = Update.BatteryVolt;
 	Stored.LastStationId = Update.LastStationId;
+	Stored.bAtStation = Update.bAtStation;
 	Stored.NextStationId = Update.NextStationId;
 	Stored.PositionSource = Update.PositionSource;
 	Stored.CarrierBodyId = Update.CarrierBodyId;
@@ -561,6 +562,7 @@ bool UFactoryStateSubsystem::IsSameAgvForView(const FAgvState& Next) const
 	return Prev->Connection == ConnectionOnReceive(Next.SourceLink, Next.LastReceivedSeconds, Unused)
 		&& Prev->Motion == Next.Motion
 		&& Prev->LastStationId == Next.LastStationId
+		&& Prev->bAtStation == Next.bAtStation
 		&& Prev->NextStationId == Next.NextStationId
 		&& Prev->WaitAt == Next.WaitAt
 		&& Prev->Mode == Next.Mode

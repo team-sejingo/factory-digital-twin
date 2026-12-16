@@ -327,12 +327,13 @@ void UFactoryApiSubsystem::ParseAgv(UFactoryStateSubsystem& Store, const TShared
 	const double Now = FPlatformTime::Seconds();
 
 	// 저장된 값에서 시작. /state는 어디 있는지·움직이는지만 준다.
-	// wa·mode·배터리는 UDP pose가 채우므로 여기서는 건드리지 않는다 (서로 덮어쓰지 않게)
+	// 중계가 pose를 보내는 동안에는 움직임·mode·배터리를 건드리지 않는다 (서로 덮어쓰지 않게)
 	FAgvState Update;
 	Store.GetAgvState(Id, Update);
 	Update.AgvId = Id;
 
 	const FName At = GetNameField(Json, TEXT("at"));
+	Update.bAtStation = !At.IsNone();
 	if (!At.IsNone())
 	{
 		Update.LastStationId = At;
@@ -371,6 +372,23 @@ void UFactoryApiSubsystem::ParseAgv(UFactoryStateSubsystem& Store, const TShared
 	else if (Json->TryGetStringField(TEXT("seen"), Seen))
 	{
 		Update.Motion = Seen.Contains(TEXT("MOVING")) ? EAgvMotion::Moving : EAgvMotion::Stopped;
+	}
+
+	// AGV 상태는 엣지 → Spring → /state 로 온다. 값이 null이면 저장된 값을 그대로 둔다
+	double Number = 0.0;
+	if (Json->TryGetNumberField(TEXT("batLv"), Number))
+	{
+		Update.BatteryLevel = FMath::Clamp(static_cast<int32>(Number), 0, 5);
+	}
+	if (Json->TryGetNumberField(TEXT("batV"), Number))
+	{
+		Update.BatteryVolt = static_cast<float>(Number);
+	}
+	FString ModeText;
+	if (Json->TryGetStringField(TEXT("mode"), ModeText))
+	{
+		Update.Mode = ModeText == TEXT("AUTO") ? EAgvMode::Auto
+			: ModeText == TEXT("MANUAL") ? EAgvMode::Manual : EAgvMode::Unknown;
 	}
 
 	Update.PositionSource = (Update.Motion == EAgvMotion::Moving)
