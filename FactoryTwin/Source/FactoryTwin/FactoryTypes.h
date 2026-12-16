@@ -122,6 +122,11 @@ struct FAgvState
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
 	FName LastStationId;
 
+	// /state의 at이 있으면 true. 이동 중이거나 길 중간에 서서 at이 null이면 false
+	// (false일 때 LastStationId는 "지금 있는 곳"이 아니라 "마지막으로 섰던 곳")
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
+	bool bAtStation = true;
+
 	// Where it is heading (or will head next)
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
 	FName NextStationId;

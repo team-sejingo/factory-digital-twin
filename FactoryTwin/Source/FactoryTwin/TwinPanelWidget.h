@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Styling/SlateColor.h"
+#include "SimulationSubsystem.h"
 #include "TwinPanelWidget.generated.h"
 
 class UFactoryStateSubsystem;
@@ -34,6 +35,11 @@ public:
 	ESlateVisibility GetRightCardVisibility() const;
 
 protected:
+	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+	UPROPERTY(Transient) TObjectPtr<class UCanvasPanel> LivePage;
+	UPROPERTY(Transient) TObjectPtr<class UTwinSimulationWidget> SimulationPage;
+	UFUNCTION() void HandlePageMode(ETwinViewMode Mode);
 	// 버튼이 처리하지 않은 클릭은 패널이 받아서 끝냄 → 3D 선택이 바뀌지 않음
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 };

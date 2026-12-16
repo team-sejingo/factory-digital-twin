@@ -257,8 +257,10 @@ void UTwinViewLibrary::GetAgvRowView(
 	}
 	else
 	{
-		// "정차 · P2"
-		StateText = FText::Format(LOCTEXT("AgvRowStopped", "정차 · {0}"), NameOrDash(State.LastStationId));
+		// "정차 · P2", 길 중간에 섰으면 "정차 · 길 중간"
+		StateText = (!State.bAtStation && !State.LastStationId.IsNone())
+			? LOCTEXT("AgvRowStoppedOnWay", "정차 · 길 중간")
+			: FText::Format(LOCTEXT("AgvRowStopped", "정차 · {0}"), NameOrDash(State.LastStationId));
 		StateColor = AgvStopped;
 	}
 }
@@ -402,7 +404,7 @@ bool UTwinViewLibrary::BuildDetail(
 		FText AgvText = Dash;
 		for (const FAgvState& Agv : Store->GetAllAgvs())
 		{
-			if (Agv.Motion == EAgvMotion::Stopped && Agv.LastStationId == Target.Id)
+			if (Agv.Motion == EAgvMotion::Stopped && Agv.bAtStation && Agv.LastStationId == Target.Id)
 			{
 				AgvText = FText::Format(LOCTEXT("AgvHere", "{0} 정차 중"), FText::FromName(Agv.AgvId));
 				break;  // 서 있는 AGV가 우선
@@ -444,7 +446,7 @@ bool UTwinViewLibrary::BuildDetail(
 
 		Rows.Add(Row(
 			LOCTEXT("Where", "현재 위치"),
-			bMoving
+			(bMoving || !State.bAtStation)
 			? FText::Format(LOCTEXT("Between", "{0} → {1} 사이"), LastName, NextName)
 			: FText::Format(LOCTEXT("AtStop", "{0} 정지 위치"), LastName)));
 
@@ -775,7 +777,7 @@ void UTwinViewLibrary::GetAgvMarkerForStation(const UObject* WorldContextObject,
 	{
 		// v0.2 mv: 이동/정지 두 가지 (Docking 없음). 정지면 at(LastStationId), 이동이면 to(NextStationId)
 		const bool bMoving = Agv.Motion == EAgvMotion::Moving;
-		if (!bMoving && Agv.LastStationId == StationId)
+		if (!bMoving && Agv.bAtStation && Agv.LastStationId == StationId)
 		{
 			Text = FText::Format(LOCTEXT("MarkHere", "▲ {0}"), FText::FromName(Agv.AgvId));
 			bVisible = true;

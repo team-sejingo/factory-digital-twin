@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -22,6 +22,8 @@ public:
 
 protected:
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& Geometry,float Delta) override;
+	bool bWasSimulation=false;
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
 
 	UPROPERTY(meta = (BindWidget))

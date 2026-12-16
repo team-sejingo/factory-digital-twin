@@ -7,6 +7,76 @@
 #include "Engine/GameInstance.h"
 #include "FactoryStateSubsystem.h"
 #include "SelectionSubsystem.h"
+#include "TwinSimulationWidget.h"
+#include "Blueprint/WidgetTree.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Components/SizeBox.h"
+
+void UTwinPanelWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+	if (!GetClass()->GetName().StartsWith(TEXT("WBP_TwinRoot"))) return;
+	auto* Canvas = Cast<UCanvasPanel>(WidgetTree->RootWidget);
+	if (!Canvas) return;
+	if (!LivePage)
+	{
+		LivePage = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("LivePage"));
+		LivePage->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		const auto Children = Canvas->GetAllChildren();
+		// The first card is the shared status/navigation bar. Keep its original slot.
+		for (int32 I=1; I<Children.Num(); ++I)
+		{
+			auto* Old = Cast<UCanvasPanelSlot>(Children[I]->Slot); if (!Old) continue;
+			const FAnchors A=Old->GetAnchors(); const FMargin O=Old->GetOffsets();
+			const FVector2D Align=Old->GetAlignment(); const int32 Z=Old->GetZOrder(); const bool Auto=Old->GetAutoSize();
+			Children[I]->RemoveFromParent();
+            UWidget* Content=Children[I];
+            if(Content->GetClass()->GetName().StartsWith(TEXT("WBP_ServerBanner")))
+            {
+                // Connection state remains in the header and alarm list; remove the duplicate full-width warning ribbon.
+                auto* Hidden=WidgetTree->ConstructWidget<USizeBox>();Hidden->AddChild(Content);Hidden->SetVisibility(ESlateVisibility::Collapsed);Content=Hidden;
+            }
+            auto* S=LivePage->AddChildToCanvas(Content);
+			S->SetAnchors(A); S->SetOffsets(O); S->SetAlignment(Align); S->SetZOrder(Z); S->SetAutoSize(Auto);
+		}
+		auto* L=Canvas->AddChildToCanvas(LivePage); L->SetAnchors(FAnchors(0,0,1,1)); L->SetOffsets(FMargin(0)); L->SetZOrder(1);
+		SimulationPage=CreateWidget<UTwinSimulationWidget>(GetOwningPlayer(),UTwinSimulationWidget::StaticClass());
+		auto* S=Canvas->AddChildToCanvas(SimulationPage); S->SetAnchors(FAnchors(0,0,1,1)); S->SetOffsets(FMargin(16,76,16,16)); S->SetZOrder(2);
+	}
+	if(auto* Sim=USimulationSubsystem::Get(this))
+	{
+		Sim->OnModeChanged.AddUniqueDynamic(this,&UTwinPanelWidget::HandlePageMode);
+		HandlePageMode(Sim->GetMode());
+	}
+}
+void UTwinPanelWidget::NativeDestruct()
+{
+	if(auto* Sim=USimulationSubsystem::Get(this)) Sim->OnModeChanged.RemoveDynamic(this,&UTwinPanelWidget::HandlePageMode);
+	Super::NativeDestruct();
+}
+void UTwinPanelWidget::HandlePageMode(ETwinViewMode Mode)
+{
+    // Both pages use floating navigation. Keep live process steps without a full-width card background.
+    auto ClearHeader=[](UWidget* Candidate)
+    {
+        if(auto* Card=Cast<UUserWidget>(Candidate);Card && Card->WidgetTree)
+            Card->WidgetTree->ForEachWidget([](UWidget* W)
+            {
+                if(auto* B=Cast<UBorder>(W);B && B->GetName().StartsWith(TEXT("GT25_Card")))
+                    B->SetBrush(FSlateRoundedBoxBrush(FLinearColor::Transparent,0.f));
+            });
+    };
+    if(LivePage)
+    {
+        if(auto* Canvas=Cast<UCanvasPanel>(WidgetTree->RootWidget))ClearHeader(Canvas->GetChildAt(0));
+        if(LivePage->GetChildrenCount()>0)ClearHeader(LivePage->GetChildAt(0));
+    }
+	if(LivePage) LivePage->SetVisibility(Mode==ETwinViewMode::Live?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
+	if(SimulationPage) SimulationPage->SetVisibility(Mode==ETwinViewMode::Simulation?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
+}
+
 
 UFactoryStateSubsystem* UTwinPanelWidget::GetFactoryStore() const
 {

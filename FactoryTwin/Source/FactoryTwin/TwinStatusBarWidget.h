@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -45,6 +45,12 @@ protected:
 	TObjectPtr<UBorder> AlarmBadge;          // TxtAlarm을 감싼 배지. 활성 알림이 있으면 주황, 현장 이상 '발생'이 있으면 빨강
 
 private:
+	UPROPERTY(Transient) TObjectPtr<class UButton> LiveTab;
+	UPROPERTY(Transient) TObjectPtr<class UButton> SimTab;
+	void BuildNavigation();
+	UFUNCTION() void LiveClicked();
+	UFUNCTION() void SimClicked();
+	UFUNCTION() void ModeChanged(ETwinViewMode Mode);
 	FTimerHandle TickHandle;
 
 	void RefreshAll();

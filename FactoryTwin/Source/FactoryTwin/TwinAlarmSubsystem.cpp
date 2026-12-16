@@ -193,6 +193,10 @@ void UTwinAlarmSubsystem::HandleAgvChanged(const FAgvState& State)
 				AddEvent(State.AgvId, FText::Format(LOCTEXT("EvDepart", "출발 → {0}"),
 					State.NextStationId.IsNone() ? FText::FromString(TEXT("–")) : FText::FromName(State.NextStationId)), false);
 			}
+			else if (!State.bAtStation)
+			{
+				AddEvent(State.AgvId, LOCTEXT("EvStopOnWay", "길 중간에 정지"), false);
+			}
 			else
 			{
 				// 멈춘 곳 = 가던 곳. /state의 at이 조금 늦게 와도 맞게 직전 목적지를 쓴다

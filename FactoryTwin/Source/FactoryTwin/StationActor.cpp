@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "StationActor.h"
@@ -168,19 +168,35 @@ void AStationActor::HandleStationChanged(const FStationState& NewState)
 	ApplyVisual();
 }
 
+void AStationActor::SetSimOverride(bool bEnabled)
+{
+    bSimOverride=bEnabled; ApplyVisual();
+}
+void AStationActor::ApplySimOperation(EOperationState Operation)
+{
+    if(SimOperation==Operation) return;
+    SimOperation=Operation; ApplyVisual();
+}
 void AStationActor::ApplyVisual()
 {
+    FStationState Display=ViewState;
+    if(bSimOverride)
+    {
+        Display.Operation=SimOperation;
+        Display.Lamp=SimOperation==EOperationState::Working?ELampState::Green:SimOperation==EOperationState::Complete?ELampState::YellowBlink:ELampState::Off;
+        Display.Connection=EDataFreshness::Online;
+    }
 	if (LampMID)
 	{
 		LampMID->SetVectorParameterValue(
 			TEXT("StatusColor"),
-			UFactoryStateSubsystem::GetLampColor(ViewState, bBlinkOn));
+			UFactoryStateSubsystem::GetLampColor(Display, bBlinkOn));
 	}
 }
 
 void AStationActor::ToggleBlink()
 {
-	if (!UFactoryStateSubsystem::IsLampBlinking(ViewState.Lamp))
+	if (!(bSimOverride ? SimOperation==EOperationState::Complete : UFactoryStateSubsystem::IsLampBlinking(ViewState.Lamp)))
 	{
 		bBlinkOn = true; // 깜빡이지 않는 램프는 늘 켜진 쪽
 		return;

@@ -9,6 +9,7 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -320,6 +321,38 @@ void UTwinBridgeSubsystem::HandleCmdReply(const TSharedPtr<FJsonObject>& Json)
 	Json->TryGetStringField(TEXT("why"), Why);
 	UE_LOG(LogTemp, Display, TEXT("[TwinBridge] 요청 답 re=%d ok=%d %s"),
 		static_cast<int32>(Re), static_cast<int32>(Ok), *Why);
+}
+
+// ---------------- 요청 보내기 ----------------
+
+bool UTwinBridgeSubsystem::SendRequest(const FString& Kind, const FString& To)
+{
+	if (!Socket)
+	{
+		return false;
+	}
+
+	const TSharedRef<FJsonObject> Json = MakeShared<FJsonObject>();
+	Json->SetStringField(TEXT("t"), TEXT("req"));
+	Json->SetNumberField(TEXT("n"), ++LastRequestN);
+	Json->SetStringField(TEXT("k"), Kind);
+	if (!To.IsEmpty())
+	{
+		Json->SetStringField(TEXT("to"), To);
+	}
+
+	FString Line;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Line);
+	if (!FJsonSerializer::Serialize(Json, Writer))
+	{
+		return false;
+	}
+
+	const FTCHARToUTF8 Utf8(*Line);
+	const FIPv4Endpoint Dest(FIPv4Address(127, 0, 0, 1), static_cast<uint16>(RequestPort));
+	int32 Sent = 0;
+	return Socket->SendTo(reinterpret_cast<const uint8*>(Utf8.Get()), Utf8.Length(), Sent, *Dest.ToInternetAddr())
+		&& Sent == Utf8.Length();
 }
 
 // ---------------- 끊김 ----------------

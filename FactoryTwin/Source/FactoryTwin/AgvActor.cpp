@@ -165,6 +165,13 @@ void AAgvActor::ApplyState(bool bSnap)
 		bHasTarget = true;
 		bTargetConfirmed = false;
 	}
+	else if (ViewState.Motion == EAgvMotion::Stopped && !ViewState.bAtStation && !bSnap)
+	{
+		// 길 중간에서 멈춤 (at이 null): 지금 그려진 자리에 그대로 선다
+		TargetDistance = CurrentDistance;
+		bHasTarget = true;
+		bTargetConfirmed = false;
+	}
 	else if (ViewState.Motion == EAgvMotion::Stopped && Map->HasStop(ViewState.LastStationId))
 	{
 		// 현장이 도착을 확인함
