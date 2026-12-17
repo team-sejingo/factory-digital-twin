@@ -181,13 +181,17 @@ def follow_server(agv, server, stop_event, state):
             if mv is None:
                 mv = 1 if "MOVING" in str(a.get("seen", "")) else 0
             with agv.lock:
-                if at in STOP_DIST and to in STOP_DIST:
-                    if mv and (not agv.moving or agv.to != to):
-                        agv.start_move(at, to)
-                    elif not mv and (agv.moving or agv.at != at):
+                if mv and to in STOP_DIST:
+                    if not agv.moving or agv.to != to:
+                        agv.start_move(at if at in STOP_DIST else agv.at, to)  # 달리는 중 at은 null
+                elif not mv and at in STOP_DIST:
+                    if agv.moving or agv.at != at:
                         if at == "LOAD" and agv.at != "LOAD":
                             agv.bat_lv = max(1, agv.bat_lv - 1)  # 한 바퀴마다 한 칸
-                        agv.stop_at(at, to)
+                        agv.stop_at(at, to if to in STOP_DIST else at)
+                elif not mv and agv.moving:      # 길 중간 STOP: 그 자리에 섬
+                    agv.update()
+                    agv.moving, agv.move_len = False, 0.0
             if not state["server_ok"]:
                 print("\n[relay] 서버 /state 받음 · AGV를 따라 움직입니다")
             state["server_ok"] = True
