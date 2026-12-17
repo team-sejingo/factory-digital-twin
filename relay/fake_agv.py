@@ -1,22 +1,34 @@
 # relay/fake_agv.py — 진짜 AGV가 오기 전까지 쓰는 시험용 AGV
 # 글자를 치고 Enter:  m 수동/자동  b 배터리 한 칸 감소  e 선 이탈(E20)
-#                     x GO 무시 켜기/끄기  p alive 멈춤/다시  q 정상 종료
+#                     x GO 무시 켜기/끄기  s STOP 무시 켜기/끄기  p alive 멈춤/다시  q 정상 종료
 import json, os, random, sys, threading, time
 import paho.mqtt.client as mqtt
 
 CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mqtt_config.json"), encoding="utf-8"))
 DRIVE_S = float(sys.argv[1]) if len(sys.argv) > 1 else 3.0   # 도착까지 걸리는 시간(초)
 st = {"mv": 0, "mode": "AUTO", "batLv": 5, "at": None}
-ignore_go = pause_alive = False
+ignore_go = ignore_stop = pause_alive = False
+BOOT = random.randint(10000, 99999)   # 켤 때마다 바뀌는 번호
+outbox = {}                           # ACK를 기다리는 사건
 ev_n, alive_seq, trip = 0, 0, 0
 seen, lock = set(), threading.RLock()
 
 def event(ev, **kw):
     global ev_n
     ev_n += 1
-    d = {"n": ev_n, "ev": ev, **kw}
+    d = {"boot": BOOT, "n": ev_n, "ev": ev, **kw}
+    outbox[ev_n] = d
     client.publish("agv/1/event", json.dumps(d), qos=1)
     print("보냄", d, flush=True)
+
+def resend():
+    while True:
+        time.sleep(1)
+        with lock:
+            if client.is_connected():
+                for n in sorted(outbox):          # 일어난 순서대로
+                    client.publish("agv/1/event", json.dumps(outbox[n]), qos=1)
+                    print("다시 보냄", outbox[n], flush=True)
 
 def arrive(my_trip, to):
     with lock:
@@ -27,7 +39,15 @@ def arrive(my_trip, to):
 def on_message(c, u, msg):
     global trip
     d = json.loads(msg.payload)
-    if msg.topic != "agv/1/cmd" or d["n"] in seen:
+    if d["k"] == "ACK":                            # 엣지가 내 사건을 적었다
+        if d.get("boot") == BOOT:
+            with lock:
+                outbox.pop(d["re"], None)
+        return
+    if d["k"] == "STOP" and ignore_stop:           # 시험용: 못 들은 척
+        return
+    c.publish("agv/1/event", json.dumps({"ev": "ACK", "boot": BOOT, "re": d["n"]}), qos=1)
+    if d["n"] in seen:                             # 두 번째면 답만 하고 끝
         return
     seen.add(d["n"])
     print("받음", d, flush=True)
@@ -53,7 +73,7 @@ def alive():
         if not pause_alive and client.is_connected():
             alive_seq += 1
             v = round(10.2 + st["batLv"] * 0.4 - st["mv"] * 0.4 + random.uniform(-0.1, 0.1), 1)
-            client.publish("agv/1/alive", json.dumps({"seq": alive_seq, "mv": st["mv"], "mode": st["mode"],
+            client.publish("agv/1/alive", json.dumps({"seq": alive_seq, "mv": st["mv"], "at": st["at"], "mode": st["mode"],
                                                       "batLv": st["batLv"], "batV": v}), qos=0)
         time.sleep(1)
 
@@ -67,6 +87,7 @@ client.reconnect_delay_set(1, 5)
 client.connect_async(CFG["mqtt_host"], CFG["mqtt_port"], keepalive=10)
 client.loop_start()
 threading.Thread(target=alive, daemon=True).start()
+threading.Thread(target=resend, daemon=True).start()
 
 for line in sys.stdin:
     key = line.strip()
@@ -80,6 +101,8 @@ for line in sys.stdin:
             trip += 1; st["mv"] = 0; event("E20")
         elif key == "x":
             ignore_go = not ignore_go; print("GO 무시", ignore_go)
+        elif key == "s":
+            ignore_stop = not ignore_stop; print("STOP 무시", ignore_stop)
         elif key == "p":
             pause_alive = not pause_alive; print("alive 멈춤", pause_alive)
         elif key == "q":
