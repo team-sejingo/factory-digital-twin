@@ -243,26 +243,28 @@ void UTwinStatusBarWidget::BuildNavigation()
         Saved.Add({Tail[I],S->GetSize(),S->GetPadding(),S->GetHorizontalAlignment(),S->GetVerticalAlignment()});
         Tail[I]->RemoveFromParent();
     }
-    for(int32 I=0;I<2;++I)
+    for(int32 I=0;I<3;++I)
     {
         auto* B=WidgetTree->ConstructWidget<UButton>();
         auto* T=WidgetTree->ConstructWidget<UTextBlock>();
-        T->SetText(FText::FromString(I==0?TEXT("현장 관제"):TEXT("시뮬레이션")));
+        T->SetText(FText::FromString(I==0?TEXT("현장 관제"):I==1?TEXT("시뮬레이션"):TEXT("생산 주문")));
         FSlateFontInfo F=TxtMode->GetFont(); F.Size=12; T->SetFont(F); B->AddChild(T);
         auto* S=H->AddChildToHorizontalBox(B); S->SetPadding(FMargin(I==0?20:4,0,0,0)); S->SetVerticalAlignment(VAlign_Center);
         if(I==0){LiveTab=B; B->OnClicked.AddDynamic(this,&UTwinStatusBarWidget::LiveClicked);}
+        else if(I==2){OrderTab=B; B->OnClicked.AddDynamic(this,&UTwinStatusBarWidget::OrderClicked);}
         else {SimTab=B; B->OnClicked.AddDynamic(this,&UTwinStatusBarWidget::SimClicked);}
     }
     for(const auto& Item:Saved){auto* S=H->AddChildToHorizontalBox(Item.W); S->SetSize(Item.Size); S->SetPadding(Item.Pad); S->SetHorizontalAlignment(Item.H); S->SetVerticalAlignment(Item.V);}
     ModeChanged(USimulationSubsystem::Get(this)?USimulationSubsystem::Get(this)->GetMode():ETwinViewMode::Live);
 }
+void UTwinStatusBarWidget::OrderClicked(){if(auto* S=USimulationSubsystem::Get(this)) S->SetMode(ETwinViewMode::Order);}
 void UTwinStatusBarWidget::LiveClicked(){if(auto* S=USimulationSubsystem::Get(this)) S->SetMode(ETwinViewMode::Live);}
 void UTwinStatusBarWidget::SimClicked(){if(auto* S=USimulationSubsystem::Get(this)) S->SetMode(ETwinViewMode::Simulation);}
 void UTwinStatusBarWidget::ModeChanged(ETwinViewMode Mode)
 {
-    for(UButton* B:{LiveTab.Get(),SimTab.Get()}) if(B)
+    for(UButton* B:{LiveTab.Get(),SimTab.Get(),OrderTab.Get()}) if(B)
     {
-        const bool Active=(B==LiveTab)==(Mode==ETwinViewMode::Live);
+        const bool Active=Mode==(B==LiveTab?ETwinViewMode::Live:B==SimTab?ETwinViewMode::Simulation:ETwinViewMode::Order);
         FButtonStyle Style=B->GetStyle();
         Style.SetNormal(FSlateRoundedBoxBrush(Active?TwinPalette::Accent():FLinearColor::Transparent,4.f));
         Style.SetHovered(FSlateRoundedBoxBrush(Active?TwinPalette::AccentDeep():TwinPalette::Selected(),4.f));

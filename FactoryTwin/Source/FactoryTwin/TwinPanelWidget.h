@@ -20,6 +20,7 @@ class FACTORYTWIN_API UTwinPanelWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	UTwinPanelWidget(const FObjectInitializer& ObjectInitializer);
 	UFUNCTION(BlueprintPure, Category = "Twin")
 	UFactoryStateSubsystem* GetFactoryStore() const;
 
@@ -39,6 +40,8 @@ protected:
 	virtual void NativeDestruct() override;
 	UPROPERTY(Transient) TObjectPtr<class UCanvasPanel> LivePage;
 	UPROPERTY(Transient) TObjectPtr<class UTwinSimulationWidget> SimulationPage;
+	UPROPERTY() TSubclassOf<class UTwinOrderWidget> OrderClass;
+	UPROPERTY(Transient) TObjectPtr<class UTwinOrderWidget> OrderPage;
 	UFUNCTION() void HandlePageMode(ETwinViewMode Mode);
 	// 버튼이 처리하지 않은 클릭은 패널이 받아서 끝냄 → 3D 선택이 바뀌지 않음
 	virtual FReply NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent) override;
