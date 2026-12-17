@@ -16,7 +16,7 @@ seen, lock = set(), threading.RLock()
 def event(ev, **kw):
     global ev_n
     ev_n += 1
-    d = {"boot": BOOT, "n": ev_n, "ev": ev, **kw}
+    d = {"boot": BOOT, "n": ev_n, "k": ev, **kw}
     outbox[ev_n] = d
     client.publish("agv/1/event", json.dumps(d), qos=1)
     print("보냄", d, flush=True)
@@ -46,7 +46,7 @@ def on_message(c, u, msg):
         return
     if d["k"] == "STOP" and ignore_stop:           # 시험용: 못 들은 척
         return
-    c.publish("agv/1/event", json.dumps({"ev": "ACK", "boot": BOOT, "re": d["n"]}), qos=1)
+    c.publish("agv/1/event", json.dumps({"k": "ACK", "boot": BOOT, "re": d["n"]}), qos=1)
     if d["n"] in seen:                             # 두 번째면 답만 하고 끝
         return
     seen.add(d["n"])
