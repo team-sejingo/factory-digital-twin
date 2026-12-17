@@ -47,6 +47,8 @@ protected:
 private:
 	UPROPERTY(Transient) TObjectPtr<class UButton> LiveTab;
 	UPROPERTY(Transient) TObjectPtr<class UButton> SimTab;
+	UPROPERTY(Transient) TObjectPtr<class UButton> OrderTab;
+	UFUNCTION() void OrderClicked();
 	void BuildNavigation();
 	UFUNCTION() void LiveClicked();
 	UFUNCTION() void SimClicked();

@@ -14,7 +14,8 @@ UENUM(BlueprintType)
 enum class ETwinViewMode : uint8
 {
 	Live,
-	Simulation
+	Simulation,
+	Order
 };
 
 UENUM(BlueprintType)

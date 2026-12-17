@@ -8,11 +8,20 @@
 #include "FactoryStateSubsystem.h"
 #include "SelectionSubsystem.h"
 #include "TwinSimulationWidget.h"
+#include "TwinOrderWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/SizeBox.h"
+
+#include "UObject/ConstructorHelpers.h"
+
+UTwinPanelWidget::UTwinPanelWidget(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
+{
+	static ConstructorHelpers::FClassFinder<UTwinOrderWidget> Page(TEXT("/Game/UI/Twin/WBP_TwinOrder"));
+	OrderClass=Page.Class;
+}
 
 void UTwinPanelWidget::NativeConstruct()
 {
@@ -44,6 +53,14 @@ void UTwinPanelWidget::NativeConstruct()
 		auto* L=Canvas->AddChildToCanvas(LivePage); L->SetAnchors(FAnchors(0,0,1,1)); L->SetOffsets(FMargin(0)); L->SetZOrder(1);
 		SimulationPage=CreateWidget<UTwinSimulationWidget>(GetOwningPlayer(),UTwinSimulationWidget::StaticClass());
 		auto* S=Canvas->AddChildToCanvas(SimulationPage); S->SetAnchors(FAnchors(0,0,1,1)); S->SetOffsets(FMargin(16,76,16,16)); S->SetZOrder(2);
+		if(OrderClass)
+		{
+			OrderPage=CreateWidget<UTwinOrderWidget>(GetOwningPlayer(), OrderClass);
+			auto* OrderSlot=Canvas->AddChildToCanvas(OrderPage);
+			OrderSlot->SetAnchors(FAnchors(0,0,1,1));
+			OrderSlot->SetOffsets(FMargin(0));
+			OrderSlot->SetZOrder(-1);
+		}
 	}
 	if(auto* Sim=USimulationSubsystem::Get(this))
 	{
@@ -74,6 +91,7 @@ void UTwinPanelWidget::HandlePageMode(ETwinViewMode Mode)
         if(LivePage->GetChildrenCount()>0)ClearHeader(LivePage->GetChildAt(0));
     }
 	if(LivePage) LivePage->SetVisibility(Mode==ETwinViewMode::Live?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
+	if(OrderPage) OrderPage->SetVisibility(Mode==ETwinViewMode::Order?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
 	if(SimulationPage) SimulationPage->SetVisibility(Mode==ETwinViewMode::Simulation?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
 }
 

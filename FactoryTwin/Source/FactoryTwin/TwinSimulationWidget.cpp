@@ -24,7 +24,7 @@
 
 namespace
 {
-const TCHAR* Ids[]={TEXT("LOAD"),TEXT("P1"),TEXT("P2"),TEXT("P3"),TEXT("P4"),TEXT("INSP")};
+const TCHAR* SimulationStationIds[]={TEXT("LOAD"),TEXT("P1"),TEXT("P2"),TEXT("P3"),TEXT("P4"),TEXT("INSP")};
 const TCHAR* Labels[]={TEXT("출발"),TEXT("프레스"),TEXT("차체"),TEXT("도장"),TEXT("의장"),TEXT("검사")};
 const float Defaults[]={40,65,140,70,75,50};
 const float Speeds[]={1,4,8,16,32};
@@ -82,7 +82,7 @@ void UTwinSimulationWidget::NativeOnInitialized()
     auto* IS=Left->AddChildToVerticalBox(InputScroll);IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     for(int32 I=0;I<6;++I)
     {
-        auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Inputs,R,FMargin(0,10));Add(R,Text(FString::Printf(TEXT("%s %s"),Ids[I],Labels[I]),12,true),true);
+        auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Inputs,R,FMargin(0,10));Add(R,Text(FString::Printf(TEXT("%s %s"),SimulationStationIds[I],Labels[I]),12,true),true);
         auto* Spin=Input(Defaults[I]);Times.Add(Spin);Add(R,Spin);Add(R,Text(TEXT("초"),11),false,FMargin(6,0,0,0));
     }
     auto* Move=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Inputs,Move,FMargin(0,18,0,12));Add(Move,Text(TEXT("구간 이동"),12,true),true);Travel=Input(18);Add(Move,Travel);Add(Move,Text(TEXT("초"),11),false,FMargin(6,0,0,0));
@@ -137,7 +137,7 @@ void UTwinSimulationWidget::NativeOnInitialized()
     Add(Bottom,Text(TEXT("공정별 작업 가동률"),12,true),FMargin(0,0,0,10));auto* Utils=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Bottom,Utils,FMargin(0));
     for(int32 I=0;I<6;++I)
     {
-        auto* V=WidgetTree->ConstructWidget<UVerticalBox>();Add(Utils,V,true,FMargin(0,0,I==5?0:18,0));auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(V,R,FMargin(0,0,0,8));Add(R,Text(FString::Printf(TEXT("%s %s"),Ids[I],Labels[I]),11),true);
+        auto* V=WidgetTree->ConstructWidget<UVerticalBox>();Add(Utils,V,true,FMargin(0,0,I==5?0:18,0));auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(V,R,FMargin(0,0,0,8));Add(R,Text(FString::Printf(TEXT("%s %s"),SimulationStationIds[I],Labels[I]),11),true);
         auto* Val=Text(TEXT("—"),12,true);Val->SetColorAndOpacity(TwinPalette::AccentText());UtilValues.Add(Val);Add(R,Val);
         auto* Bar=WidgetTree->ConstructWidget<UProgressBar>();FProgressBarStyle S;S.SetBackgroundImage(FSlateRoundedBoxBrush(TwinPalette::ChipGreyBg(),3.f));S.SetFillImage(FSlateRoundedBoxBrush(FLinearColor::White,3.f));Bar->SetWidgetStyle(S);Bar->SetFillColorAndOpacity(TwinPalette::Accent());
         auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(6);Size->AddChild(Bar);Add(V,Size,FMargin(0));UtilBars.Add(Bar);
@@ -158,7 +158,7 @@ void UTwinSimulationWidget::Refresh()
     const int32 Recommended=S->GetRecommendedAgvCount();
     FSimResult Reference;const bool HasReference=S->GetResultFor(Recommended>0?Recommended:S->GetSelectedAgvCount(),Reference);
     FName BusyStation=NAME_None;float BusyUtil=-1;
-    if(HasReference)for(const TCHAR* Id:Ids)if(const float* V=Reference.Utilization.Find(Id);V && *V>BusyUtil){BusyUtil=*V;BusyStation=Id;}
+    if(HasReference)for(const TCHAR* Id:SimulationStationIds)if(const float* V=Reference.Utilization.Find(Id);V && *V>BusyUtil){BusyUtil=*V;BusyStation=Id;}
     Recommendation->SetText(FText::FromString(Recommended>0?FString::Printf(TEXT("추천 AGV %d대"),Recommended):TEXT("추천 대수 —")));
     FString Reason=Results.IsEmpty()?TEXT("조건을 계산하면 대수별 생산량을 비교합니다."):TEXT("관측 시간 내 검사 완료 없음 · 조건을 확인하세요.");
     if(Recommended>0)
@@ -192,10 +192,10 @@ void UTwinSimulationWidget::Refresh()
     }
     else SelectedDetails->SetText(FText::FromString(TEXT("계산 후 막대를 선택하면 공정 정보를 표시합니다.")));
     for(int32 I=0;I<5;++I)StyleButton(SpeedButtons[I],FMath::IsNearlyEqual(S->GetSpeed(),Speeds[I]));FSimResult R;const bool Found=S->GetResultFor(S->GetSelectedAgvCount(),R);
-    for(int32 I=0;I<6;++I){const float V=R.Utilization.FindRef(Ids[I]);UtilBars[I]->SetPercent(V);UtilValues[I]->SetText(FText::FromString(Found?FString::Printf(TEXT("%.1f%%"),100*V):TEXT("—")));}
+    for(int32 I=0;I<6;++I){const float V=R.Utilization.FindRef(SimulationStationIds[I]);UtilBars[I]->SetPercent(V);UtilValues[I]->SetText(FText::FromString(Found?FString::Printf(TEXT("%.1f%%"),100*V):TEXT("—")));}
     Conditions->SetText(FText::FromString(S->GetResultDescription()));bRefreshing=false;
 }
-void UTwinSimulationWidget::RunClicked(){if(auto* S=USimulationSubsystem::Get(this)){TMap<FName,float> V;for(int32 I=0;I<6;++I)V.Add(Ids[I],Times[I]->GetValue());Message->SetText(FText::FromString(TEXT("차량 1~4대 계산 중…")));S->RequestRun(V,Travel->GetValue(),TEXT("traffic-v2"));Refresh();}}
+void UTwinSimulationWidget::RunClicked(){if(auto* S=USimulationSubsystem::Get(this)){TMap<FName,float> V;for(int32 I=0;I<6;++I)V.Add(SimulationStationIds[I],Times[I]->GetValue());Message->SetText(FText::FromString(TEXT("차량 1~4대 계산 중…")));S->RequestRun(V,Travel->GetValue(),TEXT("traffic-v2"));Refresh();}}
 void UTwinSimulationWidget::ReplayClicked(){if(auto* S=USimulationSubsystem::Get(this))if(S->LoadReplayFile())Message->SetText(FText::FromString(TEXT("기본 결과를 불러왔습니다. 재생을 누르세요.")));Refresh();}
 void UTwinSimulationWidget::PlayClicked(){if(auto* S=USimulationSubsystem::Get(this)){if(S->IsPlaying())S->Pause();else S->Play();}Refresh();}
 void UTwinSimulationWidget::ResetClicked(){if(auto* S=USimulationSubsystem::Get(this)){S->Pause();S->Seek(0);}Refresh();}
