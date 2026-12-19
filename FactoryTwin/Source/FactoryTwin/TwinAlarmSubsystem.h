@@ -74,6 +74,7 @@ private:
 
 	// 이벤트를 만들려고 기억해 두는 "직전 값"
 	TMap<FName, EOperationState> LastOperation;
+	TSet<FName> OnceOnline;   // 한 번이라도 붙었던 공정. 처음부터 꺼져 있던 공정은 끊김 알림을 띄우지 않는다
 	TMap<FName, FAgvState> LastAgv;
 
 	FTSTicker::FDelegateHandle TickerHandle;

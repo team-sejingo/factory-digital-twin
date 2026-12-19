@@ -166,7 +166,8 @@ void UTwinLapCellWidget::RefreshTime()
 	const int32 LastOrder = Ids.IsEmpty() ? 0 : StationDefs->FindRow<FStationDefRow>(Ids.Last(), TEXT("Timeline"))->Order;
 	FStationState State;
 	const bool bKnown = Store->GetStationState(StationId, State);
-	const bool bWarn = !bKnown || State.Connection != EDataFreshness::Online || State.Operation == EOperationState::Error;
+	const bool bNoDevice = !bKnown && StationId == TEXT("LOAD");   // 출발 칸에는 연결할 장치가 없다
+	const bool bWarn = !bNoDevice && (!bKnown || State.Connection != EDataFreshness::Online || State.Operation == EOperationState::Error);
 
 	FBodyState Body;
 	bool bHasBody = false;
@@ -237,22 +238,31 @@ void UTwinLapCellWidget::RefreshTime()
 	else if (bPassed) Sub = NSLOCTEXT("TwinTimeline", "Done", "완료");
 	if (bWarn)
 	{
-		Sub = !bKnown ? NSLOCTEXT("TwinTimeline", "NoData", "수신 안 됨")
-			: State.Connection == EDataFreshness::Offline ? NSLOCTEXT("TwinTimeline", "Offline", "끊김")
+		Sub = !bKnown || State.Connection == EDataFreshness::Offline
+			? UFactoryStateSubsystem::GetConnectionLabel(EDataFreshness::Offline)
 			: State.Connection == EDataFreshness::Stale ? NSLOCTEXT("TwinTimeline", "Stale", "데이터 지연")
 			: NSLOCTEXT("TwinTimeline", "Fault", "장비 이상");
 		SubColor = TwinPalette::WarnText();
 	}
 	if (Def->Order == LastOrder && !bCurrent)
 	{
+		// 실린 차체가 있으면 그 차체의 결과만 보여 준다 (검사 전이면 비움).
+		// 직전 차체의 결과는 다음 차체가 시작되기 전까지만 남긴다
+		bool bStarting = false;
 		const FBodyState* Latest = nullptr;
 		const TArray<FBodyState> Bodies = Store->GetAllBodies();
 		for (const FBodyState& Candidate : Bodies)
+		{
+			bStarting |= Candidate.State == TEXT("READY");
 			if (Candidate.Result != EInspectionResult::None && (!Latest || Candidate.LastReceivedSeconds >= Latest->LastReceivedSeconds)) Latest = &Candidate;
+		}
+		if (bHasBody) Latest = Body.Result != EInspectionResult::None ? &Body : nullptr;
+		else if (bStarting) Latest = nullptr;
 		if (Latest)
 		{
-			Big = FText::FromString(Latest->Result == EInspectionResult::Ok ? TEXT("OK") : TEXT("NG"));
-			if (!bWarn) Sub = FText::Format(NSLOCTEXT("TwinTimeline", "Last", "직전 {0}"), FText::FromName(Latest->BodyId));
+			Big = FText::FromString(Latest->Result == EInspectionResult::Ok ? TEXT("합격") : TEXT("불합격"));
+			if (!bWarn) Sub = bHasBody ? FText::FromName(Latest->BodyId)
+				: FText::Format(NSLOCTEXT("TwinTimeline", "Last", "직전 {0}"), FText::FromName(Latest->BodyId));
 		}
 	}
 	if (TxtBig) { TxtBig->SetText(Big); TxtBig->SetColorAndOpacity(FSlateColor(BigColor)); }
