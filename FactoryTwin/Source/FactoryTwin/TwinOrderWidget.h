@@ -21,6 +21,7 @@ private:
     TOptional<ETwinCarModel> Model;
     TOptional<ETwinCarColor> Color;
     FString Notice;
+    FString RunningKey, WaitingKey;      // 바뀐 쪽 목록만 다시 만들려고
     UPROPERTY(meta=(BindWidget)) TObjectPtr<class UButton> SuvButton;
     UPROPERTY(meta=(BindWidget)) TObjectPtr<class UButton> SedanButton;
     UPROPERTY(meta=(BindWidget)) TObjectPtr<class UButton> RedButton;
@@ -46,6 +47,7 @@ private:
     UFUNCTION() void SelectBlack();
     UFUNCTION() void Submit();
     void CancelWaitingOrder(FString OrderId);
+    void ShowNotice(bool bRegistered, const FString& Text);
     void RefreshSelection();
     void RefreshStatus();
 };

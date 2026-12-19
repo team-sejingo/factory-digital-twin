@@ -592,7 +592,9 @@ void UFactoryStateSubsystem::SyncBodies(const TArray<FBodyState>& InBodies)
 		const bool bChanged = !Prev
 			|| Prev->State != In.State
 			|| Prev->LastDoneStationId != In.LastDoneStationId
-			|| Prev->Result != In.Result;
+			|| Prev->Result != In.Result
+			|| Prev->Reasons != In.Reasons
+			|| Prev->OrderText != In.OrderText;
 
 		FBodyState& Stored = Bodies.FindOrAdd(In.BodyId);
 		Stored = In;
@@ -666,6 +668,8 @@ FText UFactoryStateSubsystem::GetBodyStateLabel(const FString& State)
 	if (State == TEXT("RUN"))  { return NSLOCTEXT("Factory", "BodyRun", "진행"); }
 	if (State == TEXT("STOP")) { return NSLOCTEXT("Factory", "BodyStop", "멈춤"); }
 	if (State == TEXT("DONE")) { return NSLOCTEXT("Factory", "BodyDone", "완료"); }
+	if (State == TEXT("READY")) { return NSLOCTEXT("Factory", "BodyReady", "출발 대기"); }
+	if (State == TEXT("ABORTED")) { return NSLOCTEXT("Factory", "BodyAborted", "중단"); }
 	if (State == TEXT("HOLD")) { return NSLOCTEXT("Factory", "BodyHold", "보류"); }
 	return FText::FromString(State); // 모르는 글자는 그대로 보여 준다 (지어내지 않음)
 }
