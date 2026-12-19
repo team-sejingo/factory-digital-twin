@@ -9,9 +9,12 @@ AGV 위치를 언리얼에 UDP로 보낸다.
 어떻게 찾나
   1. 맵: 흰 매트(밝고 색이 옅은 곳) 중 가장 큰 사각형의 네 모서리 → 호모그래피 → 위에서 본 맵 그림(2mm = 1px)
      웹캠이 고정이면 mat_corners_px 에 네 모서리를 적어 두면 더 안정적이다
-  2. AGV: 위에서 본 맵 그림에서 어두운 곳 → 선(폭 약 2cm)은 열기(opening)로 지우고 → 가장 큰 덩어리의 중심
-  3. 방향: 마커가 없으므로 "움직인 방향"으로 정한다. 0.5초 동안 15mm 넘게 움직였을 때만 바꾸고,
-     서 있으면 마지막 방향을 그대로 둔다 (AGV는 선을 따라 한 방향으로만 감)
+  2. AGV: 빈 매트 사진(background_image)과 지금 화면을 비교해 달라진 곳 → 가장 큰 덩어리의 중심.
+     색과 상관없이 찾으므로 차체를 실어도 된다. 카메라가 고정이어야 한다
+     빈 매트 사진이 없으면 예전 방식: 어두운 곳 → 선은 열기(opening)로 지움 → 가장 큰 덩어리
+  3. 방향: AGV는 선을 따라 한 방향으로만 가므로 "그 자리의 선 방향"을 쓴다 (line_loop_mm)
+     선에서 멀거나(갈라진 길) 거꾸로 가면 "움직인 방향"을 쓴다: 30mm 넘게 움직였을 때만 바꿈
+     마지막에 회전 속도를 제한해 화면에서 휙 돌지 않게 한다
 
 실행 (파이썬 3.8 이상)
   pip install opencv-python numpy
@@ -20,6 +23,8 @@ AGV 위치를 언리얼에 UDP로 보낸다.
   python relay_cam.py --video 영상.mp4         # 찍어 둔 영상으로 (같은 속도로 UDP도 보냄)
   python relay_cam.py --video 영상.mp4 --out 확인.mp4 --no-udp   # 찾은 결과를 영상으로 저장
   python relay_cam.py --calibrate              # 고정 웹캠: 매트 네 모서리를 클릭해 저장 (한 번만)
+  python relay_cam.py --capture-background     # 고정 웹캠: AGV를 치우고 빈 매트를 찍어 저장 (한 번만)
+  카메라나 매트가 움직였으면 위 두 개를 다시 한다. 조명이 크게 바뀌면 --capture-background 만 다시
 
 창에서 q = 끝, s = 지금 화면을 snapshot.png 로 저장
 """
@@ -55,8 +60,16 @@ DEFAULT_CONFIG = {
     "line_width_mm": 25,             # 선 폭. 이보다 넉넉히 큰 열기로 선을 지움
     "agv_min_size_mm": 90,           # AGV로 볼 덩어리의 최소 한 변
     "agv_max_size_mm": 400,
-    "heading_window_s": 0.5,
-    "heading_min_move_mm": 15,
+    "background_image": None,        # 빈 매트 사진. --capture-background 가 적어 준다. 없으면 검은색으로 찾음
+    "diff_light": 45,                # 빈 매트와 밝기 차이가 이보다 크면 달라진 곳 (0~255)
+    "diff_color": 28,                # 빈 매트와 색 차이가 이보다 크면 달라진 곳
+    "smooth_window_s": 0.8,          # 이 시간 동안의 위치 중간값을 씀 (튀는 값 거르기)
+    "heading_move_mm": 30,           # 이만큼 움직였을 때만 방향을 바꿈
+    "initial_yaw_deg": 0,            # 선에서 먼 곳에서 켰을 때, 처음 움직이기 전까지 쓸 방향
+    "line_loop_mm": [150, 850, 150, 850, 150],  # 주행 선(모서리가 둥근 네모): 왼쪽, 오른쪽, 아래, 위, 모서리 반지름. None = 안 씀
+    "line_max_dist_mm": 60,          # 선에서 이보다 멀면 움직인 방향을 씀
+    "yaw_smooth_s": 0.3,             # 방향을 부드럽게 따라가는 시간. 클수록 부드럽고 늦음
+    "yaw_max_deg_per_s": 60,         # 방향이 바뀌는 최고 속도
     "camera_height_mm": 0,           # 높이 보정 (둘 다 0보다 클 때만)
     "agv_top_height_mm": 0,
     "camera_foot_mm": None,          # 웹캠 바로 아래 바닥점의 맵 좌표 [x, y] (매트 밖이면 음수·1000 넘음). 없으면 맵 가운데
@@ -67,6 +80,7 @@ DEFAULT_CONFIG = {
 }
 
 MM_PER_PX = 2.0  # 위에서 본 맵 그림의 해상도
+MARGIN_MM = 100  # 빈 매트와 비교할 때 매트 바깥도 이만큼 본다 (AGV가 매트 밖으로 조금 나가므로)
 
 
 def load_config(path):
@@ -77,6 +91,52 @@ def load_config(path):
     else:
         print(f"[relay] {path} 없음 · 기본값을 씁니다")
     return cfg
+
+
+def read_image(path):
+    """한글 경로에서도 읽히게 (Windows의 cv2.imread 는 한글 경로를 못 읽음)"""
+    try:
+        return cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_COLOR)
+    except (OSError, cv2.error):
+        return None
+
+
+def write_image(path, image):
+    ok, data = cv2.imencode(".png", image)
+    if ok:
+        data.tofile(path)
+    return ok
+
+
+def ellipse(size_px):
+    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size_px, size_px))
+
+
+def angle_diff(a, b):
+    """a - b 를 -180 ~ 180 도로"""
+    return (a - b + 180.0) % 360.0 - 180.0
+
+
+def loop_heading(loop, x, y):
+    """(선까지 거리 mm, 그 자리의 진행 방향 도). 진행은 위에서 볼 때 반시계: 아래쪽 직선에서 +x"""
+    left, right, bottom, top, r = loop
+    best = None
+    # 직선 네 개: 시작점, 진행 방향(도), 길이
+    for sx, sy, deg, length in ((left + r, bottom, 0, right - left - 2 * r), (right, bottom + r, 90, top - bottom - 2 * r),
+                                (right - r, top, 180, right - left - 2 * r), (left, top - r, 270, top - bottom - 2 * r)):
+        c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        u = min(length, max(0.0, (x - sx) * c + (y - sy) * s))
+        d = math.hypot(sx + u * c - x, sy + u * s - y)
+        if best is None or d < best[0]:
+            best = (d, float(deg))
+    # 모서리 네 개: 원의 중심, 시작 각도
+    for cx, cy, start in ((right - r, bottom + r, -90), (right - r, top - r, 0), (left + r, top - r, 90), (left + r, bottom + r, 180)):
+        turn = angle_diff(math.degrees(math.atan2(y - cy, x - cx)), start)
+        if 0.0 <= turn <= 90.0:
+            d = abs(math.hypot(x - cx, y - cy) - r)
+            if d < best[0]:
+                best = (d, start + turn + 90.0)
+    return best
 
 
 def order_corners(pts):
@@ -93,10 +153,27 @@ class Locator:
         self.map_h = int(cfg["map_size_mm"][1] / MM_PER_PX)
         self.corners = None if not cfg["mat_corners_px"] else order_corners(cfg["mat_corners_px"])
         self.fixed = self.corners is not None
-        self.track = deque()       # (t, x, y) 최근 위치
+        self.track = deque()       # (t, x, y) 최근 위치 (거르기 전)
         self.yaw = None
+        self.anchor = None         # 마지막으로 방향을 정한 곳
+        self.yaw_out = None        # 내보내는 방향 (부드럽게 만든 값)
+        self.yaw_time = None
         self.top = None            # 마지막 위에서 본 맵 그림 (확인용)
         self.mask = None
+        self.background = None     # 빈 매트 사진 (카메라 화면 그대로)
+        self.bg_lab = None         # 빈 매트를 위에서 본 그림 (Lab)
+        if cfg.get("background_image"):
+            path = os.path.join(HERE, cfg["background_image"])
+            self.background = read_image(path)
+            if self.background is None:
+                print(f"[relay] 빈 매트 사진을 읽지 못함: {path} · 검은색으로 찾습니다")
+            elif not self.fixed:
+                print("[relay] 빈 매트 비교에는 매트 모서리가 필요합니다. --calibrate 를 먼저 하세요 · 검은색으로 찾습니다")
+                self.background = None
+        if self.background is not None:
+            print("[relay] AGV 찾기: 빈 매트와 비교")
+        else:
+            print("[relay] AGV 찾기: 검은색 (차체를 실으면 위치·방향이 틀릴 수 있음)")
 
     # ---- 1. 맵 ----
     def find_mat(self, hsv):
@@ -127,33 +204,61 @@ class Locator:
         src = np.roll(self.corners, -shift, axis=0)
         return cv2.getPerspectiveTransform(src, dst)
 
-    # ---- 2·3. AGV ----
-    def process(self, frame, t):
-        hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-        if not self.fixed:
-            found = self.find_mat(hsv)
-            if found is not None:
-                # 손떨림·잡음에 덜 흔들리게 부드럽게 따라감
-                self.corners = found if self.corners is None else self.corners * 0.7 + found * 0.3
-        if self.corners is None:
-            return None
-
-        hmat = self.homography()
-        top = cv2.warpPerspective(frame, hmat, (self.map_w, self.map_h))
-        self.top = top
+    # ---- 2. AGV ----
+    def find_by_background(self, frame):
+        """빈 매트와 달라진 곳에서 AGV를 찾는다. (맵 그림 px x, y) 또는 None"""
         c = self.cfg
+        m = int(MARGIN_MM / MM_PER_PX)
+        size = (self.map_w + 2 * m, self.map_h + 2 * m)
+        hmat = np.array([[1, 0, m], [0, 1, m], [0, 0, 1]], dtype=np.float64) @ self.homography()
+        if self.bg_lab is None:
+            bh, bw = self.background.shape[:2]
+            if (bw, bh) != (frame.shape[1], frame.shape[0]):
+                print(f"\n[relay] 빈 매트 사진 크기({bw}x{bh})가 화면({frame.shape[1]}x{frame.shape[0]})과 다름"
+                      " · --capture-background 를 다시 하세요. 검은색으로 찾습니다")
+                self.background = None
+                return None
+            self.bg_lab = cv2.cvtColor(cv2.warpPerspective(self.background, hmat, size), cv2.COLOR_BGR2LAB).astype(np.int16)
+            # 카메라 화면 밖은 비교하지 않음
+            seen = cv2.warpPerspective(np.full((bh, bw), 255, np.uint8), hmat, size)
+            self.seen = cv2.erode(seen, ellipse(9), borderValue=0) == 255
+        big = cv2.warpPerspective(frame, hmat, size)
+        self.top = big[m:m + self.map_h, m:m + self.map_w]
+
+        diff = cv2.cvtColor(big, cv2.COLOR_BGR2LAB).astype(np.int16) - self.bg_lab
+        # 자동 노출 등으로 화면 전체가 조금 밝아지거나 어두워진 만큼은 뺌 (AGV는 맵의 일부라 중간값에 영향이 작음)
+        diff -= np.median(diff[m:-m:8, m:-m:8].reshape(-1, 3), axis=0).astype(np.int16)
+        diff = np.abs(diff)
+        changed = (diff[..., 0] > c["diff_light"]) | (diff[..., 1] + diff[..., 2] > c["diff_color"])
+        mask = (changed & self.seen).astype(np.uint8) * 255
+        # 잡음 지우기 → AGV 조각 잇기 → 안테나처럼 얇은 것 지우기
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, ellipse(5))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, ellipse(25))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, ellipse(31))
+        self.mask = mask[m:m + self.map_h, m:m + self.map_w]
+        center = self.biggest_blob(mask)
+        return None if center is None else (center[0] - m, center[1] - m)
+
+    def find_by_black(self, frame):
+        """예전 방식: 어두운 곳에서 선을 지우고 AGV를 찾는다"""
+        c = self.cfg
+        top = cv2.warpPerspective(frame, self.homography(), (self.map_w, self.map_h))
+        self.top = top
         top_hsv = cv2.cvtColor(top, cv2.COLOR_BGR2HSV)
         dark = cv2.inRange(top_hsv, (0, 0, 0), (180, 255, c["agv_max_value"]))
         # 매트 테두리 10mm는 버림 (바깥 바닥이 섞이지 않게)
         edge = int(10 / MM_PER_PX)
         dark[:edge, :] = 0; dark[-edge:, :] = 0; dark[:, :edge] = 0; dark[:, -edge:] = 0
         # AGV 몸통의 틈을 메운 뒤, 선 폭보다 큰 열기로 선을 지움
-        dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+        dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, ellipse(9))
         k = int(c["line_width_mm"] * 2.2 / MM_PER_PX) | 1
-        blob = cv2.morphologyEx(dark, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
-        self.mask = blob
+        self.mask = cv2.morphologyEx(dark, cv2.MORPH_OPEN, ellipse(k))
+        return self.biggest_blob(self.mask)
 
-        n, labels, stats, cents = cv2.connectedComponentsWithStats(blob)
+    def biggest_blob(self, mask):
+        """크기가 AGV만 한 덩어리 중 가장 큰 것의 중심 (px)"""
+        c = self.cfg
+        n, _, stats, cents = cv2.connectedComponentsWithStats(mask)
         lo = (c["agv_min_size_mm"] / MM_PER_PX) ** 2
         hi = (c["agv_max_size_mm"] / MM_PER_PX) ** 2
         best = None
@@ -161,23 +266,66 @@ class Locator:
             area = stats[i, cv2.CC_STAT_AREA]
             if lo <= area <= hi and (best is None or area > stats[best, cv2.CC_STAT_AREA]):
                 best = i
-        if best is None:
+        return None if best is None else tuple(cents[best])
+
+    def process(self, frame, t):
+        if not self.fixed:
+            found = self.find_mat(cv2.cvtColor(frame, cv2.COLOR_BGR2HSV))
+            if found is not None:
+                # 손떨림·잡음에 덜 흔들리게 부드럽게 따라감
+                self.corners = found if self.corners is None else self.corners * 0.7 + found * 0.3
+        if self.corners is None:
             return None
 
-        px, py = cents[best]
+        center = self.find_by_background(frame) if self.background is not None else self.find_by_black(frame)
+        if center is None:
+            return None
+
         # 맵 mm: x 오른쪽, y 위쪽 (그림의 아래쪽이 y = 0)
-        x = px * MM_PER_PX
-        y = c["map_size_mm"][1] - py * MM_PER_PX
+        x = center[0] * MM_PER_PX
+        y = self.cfg["map_size_mm"][1] - center[1] * MM_PER_PX
         x, y = self.height_correct(x, y)
 
-        # 방향: 최근 heading_window_s 동안 움직인 방향
+        # 최근 위치의 중간값 (한두 번 튄 값은 버려짐)
         self.track.append((t, x, y))
-        while self.track and t - self.track[0][0] > c["heading_window_s"]:
+        while self.track and t - self.track[0][0] > self.cfg["smooth_window_s"]:
             self.track.popleft()
-        t0, x0, y0 = self.track[0]
-        if math.hypot(x - x0, y - y0) >= c["heading_min_move_mm"]:
-            self.yaw = math.degrees(math.atan2(y - y0, x - x0))
-        return x, y, (self.yaw if self.yaw is not None else 0.0)
+        x, y = (float(v) for v in np.median([p[1:] for p in self.track], axis=0))
+        self.update_heading(x, y)
+        return x, y, self.smooth_heading(self.pick_heading(x, y), t)
+
+    # ---- 3. 방향 ----
+    def update_heading(self, x, y):
+        """마지막으로 방향을 정한 곳에서 heading_move_mm 넘게 움직였을 때만 그 방향으로 바꾼다"""
+        if self.anchor is None:
+            self.anchor = (x, y)
+        dx, dy = x - self.anchor[0], y - self.anchor[1]
+        if math.hypot(dx, dy) >= self.cfg["heading_move_mm"]:
+            self.yaw = math.degrees(math.atan2(dy, dx))
+            self.anchor = (x, y)
+
+    def pick_heading(self, x, y):
+        """선 위에 있으면 선 방향, 아니면 움직인 방향"""
+        loop = self.cfg["line_loop_mm"]
+        if loop:
+            dist, line_yaw = loop_heading(loop, x, y)
+            backward = self.yaw is not None and abs(angle_diff(self.yaw, line_yaw)) > 90
+            if dist <= self.cfg["line_max_dist_mm"] and not backward:
+                return line_yaw
+        return float(self.yaw if self.yaw is not None else self.cfg["initial_yaw_deg"])
+
+    def smooth_heading(self, target, t):
+        """목표 방향으로 부드럽게, 정해진 속도 안에서 돈다"""
+        if self.yaw_out is None:
+            self.yaw_out = target
+        else:
+            dt = max(0.0, t - self.yaw_time)
+            step = angle_diff(target, self.yaw_out) * (1.0 - math.exp(-dt / max(self.cfg["yaw_smooth_s"], 1e-3)))
+            limit = self.cfg["yaw_max_deg_per_s"] * dt
+            self.yaw_out += max(-limit, min(limit, step))
+        self.yaw_time = t
+        self.yaw_out = angle_diff(self.yaw_out, 0.0)
+        return self.yaw_out
 
     def height_correct(self, x, y):
         """높이 보정: 웹캠 바로 아래 바닥점 기준 거리 × (H − h) / H.
@@ -200,17 +348,20 @@ def draw(frame, loc, result):
         o = cv2.perspectiveTransform(np.array([[[0, loc.map_h]]], dtype=np.float32), inv)[0][0]
         cv2.circle(view, (int(o[0]), int(o[1])), 14, (0, 0, 255), -1)
     top = loc.top.copy() if loc.top is not None else np.zeros((loc.map_h, loc.map_w, 3), np.uint8)
+    if loc.top is not None and loc.mask is not None:  # AGV로 본 곳을 초록으로
+        area = loc.mask > 0
+        top[area] = (top[area] * 0.6 + np.array([0, 100, 0])).astype(np.uint8)
     if result:
         x, y, yaw = result
         px, py = int(x / MM_PER_PX), int(loc.map_h - y / MM_PER_PX)
         for (_, tx, ty) in loc.track:
             cv2.circle(top, (int(tx / MM_PER_PX), int(loc.map_h - ty / MM_PER_PX)), 3, (255, 128, 0), -1)
         cv2.circle(top, (px, py), 10, (0, 0, 255), -1)
-        if loc.yaw is not None:
+        if loc.yaw_out is not None:
             ex = px + int(45 * math.cos(math.radians(yaw)))
             ey = py - int(45 * math.sin(math.radians(yaw)))
             cv2.arrowedLine(top, (px, py), (ex, ey), (0, 0, 255), 3, tipLength=0.35)
-        text = f"x {x:.0f}  y {y:.0f} mm  yaw {yaw:.0f}" + ("" if loc.yaw is not None else " (not moved yet)")
+        text = f"x {x:.0f}  y {y:.0f} mm  yaw {yaw:.0f}"
     else:
         text = "AGV not found (ok:0)"
     cv2.putText(top, text, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
@@ -417,6 +568,34 @@ def calibrate(cfg, source, config_path):
     print(f"[relay] 저장: mat_corners_px = {saved['mat_corners_px']}")
 
 
+def capture_background(cfg, source, config_path):
+    """AGV를 치운 빈 매트를 약 2초 찍어 중간값 한 장으로 저장하고 relay_config.json 의 background_image 에 적는다"""
+    cap, _ = open_source(source, cfg)
+    frames = []
+    for i in range(90):
+        ok, frame = cap.read()
+        if ok and i >= 30 and i % 3 == 0:  # 처음 1초는 노출이 자리 잡는 동안이라 버림
+            frames.append(frame)
+    cap.release()
+    if len(frames) < 5:
+        print("[relay] 화면을 읽지 못함")
+        return
+    name = "mat_background.png"
+    if not write_image(os.path.join(HERE, name), np.median(np.array(frames), axis=0).astype(np.uint8)):
+        print("[relay] 빈 매트 사진을 저장하지 못함")
+        return
+    saved = {}
+    if os.path.exists(config_path):
+        with open(config_path, encoding="utf-8") as f:
+            saved = json.load(f)
+    saved["background_image"] = name
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(saved, f, ensure_ascii=False, indent=2)
+    print(f"[relay] 저장: {name} (열어서 AGV나 손이 찍히지 않았는지 확인하세요)")
+    if not saved.get("mat_corners_px"):
+        print("[relay] 매트 모서리가 아직 없습니다. --calibrate 도 해야 빈 매트 비교를 씁니다")
+
+
 def main():
     ap = argparse.ArgumentParser(description="웹캠 중계 v0 (마커 없이 → UDP cam)")
     ap.add_argument("--config", default=os.path.join(HERE, "relay_config.json"))
@@ -425,10 +604,14 @@ def main():
     ap.add_argument("--no-udp", action="store_true", help="UDP를 보내지 않음 (영상 확인만)")
     ap.add_argument("--no-window", action="store_true")
     ap.add_argument("--calibrate", action="store_true", help="매트 네 모서리를 클릭해 설정 파일에 저장 (고정 웹캠)")
+    ap.add_argument("--capture-background", action="store_true", help="AGV를 치운 빈 매트를 찍어 저장 (고정 웹캠)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.calibrate:
         calibrate(cfg, args.video if args.video else camera_source(cfg), args.config)
+        return
+    if args.capture_background:
+        capture_background(cfg, args.video if args.video else camera_source(cfg), args.config)
         return
     if args.no_window:
         cfg["show_window"] = False
