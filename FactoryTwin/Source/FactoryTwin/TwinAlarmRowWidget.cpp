@@ -17,10 +17,6 @@ void UTwinAlarmRowWidget::NativeConstruct()
 	{
 		BtnLocate->OnClicked.AddUniqueDynamic(this, &UTwinAlarmRowWidget::HandleLocateClicked);
 	}
-	if (BtnSeen)
-	{
-		BtnSeen->OnClicked.AddUniqueDynamic(this, &UTwinAlarmRowWidget::HandleSeenClicked);
-	}
 }
 
 void UTwinAlarmRowWidget::SetAlarm(const FTwinAlarm& InAlarm, const UDataTable* StationDefs)
@@ -85,11 +81,8 @@ void UTwinAlarmRowWidget::SetAlarm(const FTwinAlarm& InAlarm, const UDataTable* 
 	}
 	if (BtnSeen)
 	{
-		// v0.2: 트윈은 '봤다'만 보낼 수 있고 해제는 현장 버튼으로만. 보내기는 실습 10에서 켠다
-		const bool bShowSeen = bField && Alarm.Stage == EAlarmStage::Raised;
-		BtnSeen->SetVisibility(bShowSeen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-		BtnSeen->SetIsEnabled(false);
-		BtnSeen->SetToolTipText(LOCTEXT("SeenLater", "봤다(SEEN) 요청 보내기는 실습 10에서 켭니다"));
+		// GT-63: 트윈에서는 '봤다'를 보내지 않는다. WBP_AlarmRow에 버튼이 남아 있어 숨기기만 한다
+		BtnSeen->SetVisibility(ESlateVisibility::Collapsed);
 	}
 }
 
@@ -103,11 +96,6 @@ FReply UTwinAlarmRowWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry,
 void UTwinAlarmRowWidget::HandleLocateClicked()
 {
 	UTwinViewLibrary::SelectEntity(this, Alarm.EntityId);
-}
-
-void UTwinAlarmRowWidget::HandleSeenClicked()
-{
-	UE_LOG(LogTemp, Display, TEXT("[TwinAlarm] SEEN %s (보내기는 실습 10)"), *Alarm.Key);
 }
 
 #undef LOCTEXT_NAMESPACE

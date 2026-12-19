@@ -9,9 +9,30 @@
 #include "TwinOrderRow.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
 
 namespace P=TwinPalette;
 using Data=UTwinOrderSubsystem;
+
+namespace
+{
+    FString ListKey(const TArray<FTwinOrder>& List)
+    {
+        FString Key;
+        for(const FTwinOrder& Order : List) Key+=Order.Key();
+        return Key;
+    }
+    // 주문 줄 아래에 붙는 설명 한 줄
+    TSharedRef<SWidget> NoteLine(const FString& Text,const FSlateFontInfo& Font,const FLinearColor& Color)
+    {
+        return SNew(STextBlock).Text(FText::FromString(Text)).Font(Font).ColorAndOpacity(FSlateColor(Color)).AutoWrapText(true);
+    }
+    FLinearColor NoteColor(const FTwinOrder& Order)
+    {
+        // 불합격은 장비 이상(빨강)과 구분해 진한 글자로, 검사 못 함과 중단은 주황으로
+        return Order.Result==EInspectionResult::Ok ? P::AccentText() : Order.Result==EInspectionResult::Ng ? P::Text() : P::WarnText();
+    }
+}
 
 void UTwinOrderWidget::NativeConstruct()
 {
@@ -25,11 +46,17 @@ void UTwinOrderWidget::NativeConstruct()
     BlackButton->OnClicked.AddUniqueDynamic(this,&UTwinOrderWidget::SelectBlack);
     RegisterButton->OnClicked.AddUniqueDynamic(this,&UTwinOrderWidget::Submit);
     Orders->OnOrdersChanged.AddUObject(this,&UTwinOrderWidget::RefreshStatus);
+    Orders->OnNotice.AddUObject(this,&UTwinOrderWidget::ShowNotice);
+    RunningKey=WaitingKey=TEXT("?");     // 처음에는 꼭 그린다
     RefreshStatus();
 }
 void UTwinOrderWidget::NativeDestruct()
 {
-    if(Orders) Orders->OnOrdersChanged.RemoveAll(this);
+    if(Orders)
+    {
+        Orders->OnOrdersChanged.RemoveAll(this);
+        Orders->OnNotice.RemoveAll(this);
+    }
     Super::NativeDestruct();
 }
 void UTwinOrderWidget::SelectSuv() { Model=ETwinCarModel::Suv; Notice.Empty(); RefreshSelection(); }
@@ -42,11 +69,14 @@ void UTwinOrderWidget::SelectBlack() { Color=ETwinCarColor::Black; Notice.Empty(
 void UTwinOrderWidget::Submit()
 {
     if(!Model.IsSet() || !Color.IsSet()) return;
-    auto M=Model.GetValue(); auto C=Color.GetValue();
-    Model.Reset(); Color.Reset();
-    FString Id=Orders->RegisterOrder(M,C);
-    if(Id.IsEmpty()){Model=M; Color=C;}
-    else Notice=Id+TEXT(" 주문을 등록했습니다");
+    Notice=TEXT("주문을 등록하는 중입니다");
+    Orders->RegisterOrder(Model.GetValue(),Color.GetValue());     // 결과는 ShowNotice로 온다
+    RefreshSelection();
+}
+void UTwinOrderWidget::ShowNotice(bool bRegistered,const FString& Text)
+{
+    if(bRegistered){Model.Reset(); Color.Reset();}     // 실패하면 고른 사양을 그대로 둔다
+    Notice=Text;
     RefreshSelection();
 }
 void UTwinOrderWidget::RefreshSelection()
@@ -85,30 +115,53 @@ void UTwinOrderWidget::RefreshSelection()
 }
 void UTwinOrderWidget::RefreshStatus()
 {
-    auto Running=SNew(SVerticalBox);
-    RunningRows->SetContent(Running);
-    RunningCount->SetText(FText::FromString(FString::Printf(TEXT("생산 중     %02d"),Orders->GetRunning().Num())));
-    WaitingCount->SetText(FText::FromString(FString::Printf(TEXT("생산 대기     %02d"),Orders->GetWaiting().Num())));
-    if(auto* CardClass=RunningCardClass.LoadSynchronous())
+    // 생산 중인 차가 한 칸 갈 때마다 대기 줄까지 다시 만들면 취소 확인 버튼이 닫힌다. 바뀐 쪽만 만든다
+    const FSlateFontInfo NoteFont=Feedback->GetFont();
+    const FString NewRunning=ListKey(Orders->GetRunning());
+    if(RunningKey!=NewRunning)
     {
-        for(const FTwinOrder& Order : Orders->GetRunning())
+        RunningKey=NewRunning;
+        auto Running=SNew(SVerticalBox);
+        RunningRows->SetContent(Running);
+        RunningCount->SetText(FText::FromString(FString::Printf(TEXT("생산 중     %02d"),Orders->GetRunning().Num())));
+        if(auto* CardClass=RunningCardClass.LoadSynchronous())
         {
-            auto* Card=CreateWidget<UTwinRunningOrderCard>(this,CardClass);
-            Card->SetOrder(Order);
-            Running->AddSlot().AutoHeight()[Card->TakeWidget()];
+            for(const FTwinOrder& Order : Orders->GetRunning())
+            {
+                auto* Card=CreateWidget<UTwinRunningOrderCard>(this,CardClass);
+                Card->SetOrder(Order);
+                Running->AddSlot().AutoHeight()[Card->TakeWidget()];
+                if(!Order.Note.IsEmpty()) Running->AddSlot().AutoHeight().Padding(4.f,4.f)[NoteLine(Order.Note,NoteFont,NoteColor(Order))];
+            }
         }
     }
-    auto List=SNew(SScrollBox);
-    WaitingRows->SetContent(List);
-    if(auto* RowClass=WaitingRowClass.LoadSynchronous())
+    const FString NewWaiting=ListKey(Orders->GetWaiting())+TEXT("/")+ListKey(Orders->GetDone());
+    if(WaitingKey!=NewWaiting)
     {
-        int32 Position=0;
-        for(const FTwinOrder& Order : Orders->GetWaiting())
+        WaitingKey=NewWaiting;
+        WaitingCount->SetText(FText::FromString(FString::Printf(TEXT("생산 대기     %02d"),Orders->GetWaiting().Num())));
+        auto List=SNew(SScrollBox);
+        WaitingRows->SetContent(List);
+        if(auto* RowClass=WaitingRowClass.LoadSynchronous())
         {
-            auto* Row=CreateWidget<UTwinWaitingOrderRow>(this,RowClass);
-            Row->SetOrder(Order,++Position);
-            Row->OnCancelRequested.BindUObject(this,&UTwinOrderWidget::CancelWaitingOrder);
-            List->AddSlot()[Row->TakeWidget()];
+            int32 Position=0;
+            for(const FTwinOrder& Order : Orders->GetWaiting())
+            {
+                auto* Row=CreateWidget<UTwinWaitingOrderRow>(this,RowClass);
+                Row->SetOrder(Order,++Position);
+                Row->OnCancelRequested.BindUObject(this,&UTwinOrderWidget::CancelWaitingOrder);
+                List->AddSlot()[Row->TakeWidget()];
+                if(!Order.Note.IsEmpty()) List->AddSlot().Padding(28.f,0.f,4.f,8.f)[NoteLine(Order.Note,NoteFont,NoteColor(Order))];
+            }
+        }
+        if(Orders->GetDone().Num()>0)
+        {
+            List->AddSlot().Padding(0.f,20.f,0.f,8.f)[NoteLine(TEXT("최근 완료"),WaitingCount->GetFont(),P::Text())];
+            for(const FTwinOrder& Order : Orders->GetDone())
+            {
+                List->AddSlot().Padding(4.f,4.f)[NoteLine(Order.OrderId+TEXT("  ")+Data::Name(Order.Model,true)+TEXT(" · ")
+                    +Data::Name(Order.Color,true)+TEXT("  ")+Order.Note,NoteFont,P::TextSub())];
+            }
         }
     }
     RefreshSelection();
@@ -116,9 +169,5 @@ void UTwinOrderWidget::RefreshStatus()
 
 void UTwinOrderWidget::CancelWaitingOrder(FString OrderId)
 {
-    if(Orders->CancelOrder(OrderId))
-    {
-        Notice=OrderId+TEXT(" 주문을 취소했습니다");
-        RefreshSelection();
-    }
+    Orders->CancelOrder(OrderId);
 }

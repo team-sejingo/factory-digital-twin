@@ -40,7 +40,7 @@ protected:
 	TObjectPtr<UBorder> StateBadge;    // 배지 바탕 (NG는 흰 바탕 + 진한 글자)
 
 	UPROPERTY(meta = (BindWidget))
-	TObjectPtr<UTextBlock> TxtState;   // "P2 · 3/6" / "OK" / "NG"
+	TObjectPtr<UTextBlock> TxtState;   // "P2 · 3/6" / "합격" / "불합격"
 
 private:
 	FName BodyId;

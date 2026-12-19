@@ -64,6 +64,7 @@ void UTwinAlarmSubsystem::Deinitialize()
 	Alarms.Empty();
 	Events.Empty();
 	LastOperation.Empty();
+	OnceOnline.Empty();
 	LastAgv.Empty();
 	Super::Deinitialize();
 }
@@ -335,7 +336,8 @@ void UTwinAlarmSubsystem::EvaluateTwinAlarms()
 		{
 			continue;
 		}
-		const bool bBad = !bServerLost && State.Connection != EDataFreshness::Online;
+		if (State.Connection == EDataFreshness::Online) OnceOnline.Add(Pair.Key);
+		const bool bBad = !bServerLost && State.Connection != EDataFreshness::Online && OnceOnline.Contains(Pair.Key);
 		const FText Message = State.Connection == EDataFreshness::Stale
 			? LOCTEXT("StationStale", "데이터 지연")
 			: LOCTEXT("StationOffline", "연결 끊김");

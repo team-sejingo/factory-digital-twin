@@ -104,6 +104,20 @@ namespace
 	}
 
 	// 상세 패널 한 줄 만들기
+	FText TextOrDash(const FString& Text)
+	{
+		return Text.IsEmpty() ? Dash : FText::FromString(Text);
+	}
+
+	// "합격" / "불합격 · 앞바퀴 깨짐" / 검사를 못 했으면 이유만 / 검사 전이면 –
+	FText InspectionText(const FBodyState& Body)
+	{
+		const TCHAR* Head = Body.Result == EInspectionResult::Ok ? TEXT("합격")
+			: Body.Result == EInspectionResult::Ng ? TEXT("불합격")
+			: Body.Reasons.IsEmpty() ? TEXT("") : TEXT("검사 못 함");
+		return TextOrDash(Body.Reasons.IsEmpty() ? FString(Head) : FString(Head) + TEXT(" · ") + Body.Reasons);
+	}
+
 	FTwinDetailRow Row(const FText& Label, const FText& Value, const FLinearColor& Color = TextDefault)
 	{
 		FTwinDetailRow Result;
@@ -211,8 +225,10 @@ void UTwinViewLibrary::GetStationRowView(
 	const UFactoryStateSubsystem* Store = GetStore(WorldContextObject);
 	if (!Store || !Store->GetStationState(StationId, State))
 	{
-		StateText = LOCTEXT("NoData", "수신 안 됨");
-		StateColor = OfflineGray;
+		// 출발 칸에는 연결할 장치가 없다. 나머지는 값을 못 받았으면 끊긴 것과 같게 보여 준다
+		const bool bNoDevice = StationId == TEXT("LOAD");
+		StateText = bNoDevice ? Dash : UFactoryStateSubsystem::GetConnectionLabel(EDataFreshness::Offline);
+		StateColor = bNoDevice ? AgvStopped : OfflineGray;
 		return;
 	}
 
@@ -237,7 +253,7 @@ void UTwinViewLibrary::GetAgvRowView(
 	const UFactoryStateSubsystem* Store = GetStore(WorldContextObject);
 	if (!Store || !Store->GetAgvState(AgvId, State))
 	{
-		StateText = LOCTEXT("NoData", "수신 안 됨");
+		StateText = UFactoryStateSubsystem::GetConnectionLabel(EDataFreshness::Offline);
 		StateColor = OfflineGray;
 		return;
 	}
@@ -320,8 +336,9 @@ bool UTwinViewLibrary::BuildDetail(
 		FStationState State;
 		if (!Store || !Store->GetStationState(Target.Id, State))
 		{
-			Rows.Add(Row(LOCTEXT("Operation", "작업 상태"), NoData, OfflineGray));
-			Rows.Add(Row(LOCTEXT("Connection", "연결"), NoData, OfflineGray));
+			Rows.Add(Row(LOCTEXT("Operation", "작업 상태"), Dash));
+			Rows.Add(Row(LOCTEXT("Connection", "연결"), Target.Id == TEXT("LOAD") ? LOCTEXT("NoDevice", "연결할 장치 없음")
+				: UFactoryStateSubsystem::GetConnectionLabel(EDataFreshness::Offline), OfflineGray));
 			return true;
 		}
 
@@ -532,6 +549,12 @@ bool UTwinViewLibrary::BuildDetail(
 		}
 
 		Rows.Add(Row(LOCTEXT("Carrier", "적재 차체"), NameOrDash(State.CarrierBodyId)));
+		FBodyState Carried;
+		if (!State.CarrierBodyId.IsNone() && Store->GetBodyState(State.CarrierBodyId, Carried))
+		{
+			Rows.Add(Row(LOCTEXT("CarrierOrder", "주문"), TextOrDash(Carried.OrderText)));
+			Rows.Add(Row(LOCTEXT("CarrierResult", "검사 결과"), InspectionText(Carried)));
+		}
 
 		Rows.Add(Row(
 			LOCTEXT("Connection", "연결"),
@@ -582,10 +605,8 @@ bool UTwinViewLibrary::BuildDetail(
 			: bAtStation ? GetStationName(StationDefs, Where)
 			: FText::Format(LOCTEXT("BodyOnAgv", "{0} 위"), FText::FromName(Where))));
 
-		const FText ResultText =
-			Body.Result == EInspectionResult::Ok ? LOCTEXT("ResOk", "OK 합격") :
-			Body.Result == EInspectionResult::Ng ? LOCTEXT("ResNg", "NG 불합격") : Dash;
-		Rows.Add(Row(LOCTEXT("BodyResult", "검사 결과"), ResultText));
+		Rows.Add(Row(LOCTEXT("BodyOrder", "주문"), TextOrDash(Body.OrderText)));
+		Rows.Add(Row(LOCTEXT("BodyResult", "검사 결과"), InspectionText(Body)));
 		Rows.Add(Row(LOCTEXT("BodyRx", "마지막 수신"), FormatAge(Body.LastReceivedSeconds)));
 		return true;
 	}
@@ -719,10 +740,10 @@ void UTwinViewLibrary::GetBodyRowView(const UObject* WorldContextObject, const U
 		return;
 	}
 
-	// 검사 결과가 있으면 결과가 먼저 (NG는 빨강 대신 진한 외곽선: 장비 오류와 구분)
+	// 검사 결과가 있으면 결과가 먼저 (불합격은 빨강 대신 진한 외곽선: 장비 오류와 구분)
 	if (Body.Result == EInspectionResult::Ng)
 	{
-		StateText = LOCTEXT("BodyNg", "NG");
+		StateText = LOCTEXT("BodyNg", "불합격");
 		StateColor = TextDefault;
 		bOutline = true;
 		return;
@@ -746,7 +767,7 @@ void UTwinViewLibrary::GetBodyRowView(const UObject* WorldContextObject, const U
 
 	if (Body.Result == EInspectionResult::Ok)
 	{
-		StateText = LOCTEXT("BodyOk", "OK");
+		StateText = LOCTEXT("BodyOk", "합격");
 		StateColor = FLinearColor(0.02f, 0.50f, 0.25f, 1.0f);
 		return;
 	}

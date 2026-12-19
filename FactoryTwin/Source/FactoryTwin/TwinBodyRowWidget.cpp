@@ -71,7 +71,7 @@ void UTwinBodyRowWidget::RefreshBody()
 	FLinearColor Background = StateColor;
 	FLinearColor Foreground = FLinearColor::White;
 	if (bOutline) { Background = FLinearColor::White; Foreground = TwinPalette::Text(); }
-	else if (StateText.EqualTo(FText::FromString(TEXT("OK")))) { Background = TwinPalette::Selected(); Foreground = TwinPalette::AccentDeep(); }
+	else if (StateText.EqualTo(FText::FromString(TEXT("합격")))) { Background = TwinPalette::Selected(); Foreground = TwinPalette::AccentDeep(); }
 	else if (StateColor.Equals(TwinPalette::WarnText())) { Background = TwinPalette::WarnBg(); Foreground = TwinPalette::WarnText(); }
 	static TWeakObjectPtr<UTexture2D> FillTexture;
 	if (!FillTexture.IsValid()) FillTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Twin/Textures/T_StateBadgeFill.T_StateBadgeFill"));

@@ -48,7 +48,7 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UButton> BtnLocate;
 
-	// 없어도 됨: 봤다(SEEN). 현장 이상 '발생'일 때만 보임. 보내기는 실습 10
+	// 없어도 됨: 봤다(SEEN) 버튼. GT-63부터 늘 숨긴다
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UButton> BtnSeen;
 
@@ -57,7 +57,4 @@ private:
 
 	UFUNCTION()
 	void HandleLocateClicked();
-
-	UFUNCTION()
-	void HandleSeenClicked();
 };

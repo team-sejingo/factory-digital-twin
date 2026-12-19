@@ -13,6 +13,7 @@
 #include "FactoryStateSubsystem.h"
 #include "TwinBridgeSubsystem.h"
 #include "TwinAlarmSubsystem.h"
+#include "TwinOrderSubsystem.h"
 
 // ---------------- /state 글자 → 언리얼 값 ----------------
 namespace
@@ -429,9 +430,26 @@ FName UFactoryApiSubsystem::ParseBodies(UFactoryStateSubsystem& Store, const TAr
 		FString Result;
 		if (Json->TryGetStringField(TEXT("result"), Result))
 		{
-			if (Result == TEXT("OK"))      { Body.Result = EInspectionResult::Ok; }
-			else if (Result == TEXT("NG")) { Body.Result = EInspectionResult::Ng; }
-			else                           { WarnOnce(FString::Printf(TEXT("%s result=%s"), *Body.BodyId.ToString(), *Result)); }
+			// 엣지는 PASS / FAIL. 예전 시험 서버(fake-server)의 OK / NG도 받는다
+			if (Result == TEXT("PASS") || Result == TEXT("OK"))      { Body.Result = EInspectionResult::Ok; }
+			else if (Result == TEXT("FAIL") || Result == TEXT("NG")) { Body.Result = EInspectionResult::Ng; }
+			else { WarnOnce(FString::Printf(TEXT("%s result=%s"), *Body.BodyId.ToString(), *Result)); }
+		}
+
+		TArray<FString> Reasons;
+		if (Json->TryGetStringArrayField(TEXT("reasons"), Reasons))
+		{
+			Body.Reasons = UTwinOrderSubsystem::ReasonText(Reasons);
+		}
+		double OrderNo = 0.0;
+		FString CarType, CarColor;
+		ETwinCarModel Model = ETwinCarModel::Suv;
+		ETwinCarColor Color = ETwinCarColor::Red;
+		if (Json->TryGetNumberField(TEXT("order"), OrderNo) && Json->TryGetStringField(TEXT("type"), CarType)
+			&& Json->TryGetStringField(TEXT("color"), CarColor) && UTwinOrderSubsystem::ParseCar(CarType, CarColor, Model, Color))
+		{
+			Body.OrderText = FString::Printf(TEXT("O-%03d · %s · %s"), static_cast<int32>(OrderNo),
+				*UTwinOrderSubsystem::Name(Model, true), *UTwinOrderSubsystem::Name(Color, true));
 		}
 
 		// AGV는 한 대이고 차체는 출발부터 검사까지 실린 채 다닌다 → 진행(RUN) 중인 차체 = 실린 차체

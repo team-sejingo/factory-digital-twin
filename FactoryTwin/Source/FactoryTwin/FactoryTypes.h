@@ -215,8 +215,8 @@ UENUM(BlueprintType)
 enum class EInspectionResult : uint8
 {
 	None	UMETA(DisplayName = "-"),
-	Ok		UMETA(DisplayName = "OK"),
-	Ng		UMETA(DisplayName = "NG")
+	Ok		UMETA(DisplayName = "합격"),
+	Ng		UMETA(DisplayName = "불합격")
 };
 
 // 차체 하나 (/state bodies 한 줄). 저장소가 /state 목록 그대로 들고 있는다
@@ -228,7 +228,7 @@ struct FBodyState
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
 	FName BodyId;
 
-	// 서버 글자 그대로 (RUN 진행 · STOP 멈춤 · DONE 완료 · HOLD 보류). 빈 글자 = 모름
+	// 서버 글자 그대로 (READY 출발 대기 · RUN 진행 · STOP 멈춤 · DONE 완료 · HOLD 보류 · ABORTED 중단). 빈 글자 = 모름
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
 	FString State;
 
@@ -238,6 +238,14 @@ struct FBodyState
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
 	EInspectionResult Result = EInspectionResult::None;
+
+	// 검사 결과의 이유 (한글 한 줄). 없으면 빈 글자
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
+	FString Reasons;
+
+	// 이 차체에 묶인 주문 "O-003 · SUV · 파랑". 없으면 빈 글자
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Factory")
+	FString OrderText;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Factory")
 	double LastReceivedSeconds = 0.0;

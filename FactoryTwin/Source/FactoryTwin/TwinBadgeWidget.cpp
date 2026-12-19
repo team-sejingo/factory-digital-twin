@@ -90,7 +90,7 @@ void UTwinBadgeWidget::RefreshBadge()
 	const bool Known = Store && Store->GetStationState(StationId, State);
 	const FLinearColor TextColor = Known && State.Connection == EDataFreshness::Online
 		? (State.Operation == EOperationState::Error ? TwinPalette::ErrorBar() : TwinPalette::Text())
-		: TwinPalette::WarnText();
+		: !Known && StationId == TEXT("LOAD") ? TwinPalette::TextSub() : TwinPalette::WarnText();
 	TxtBadge->SetColorAndOpacity(FSlateColor(TextColor));
 
 	UTwinPerfSubsystem::AddUiTime(this, FPlatformTime::Seconds() - StartSeconds);

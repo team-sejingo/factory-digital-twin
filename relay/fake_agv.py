@@ -1,12 +1,13 @@
 # relay/fake_agv.py — 진짜 AGV가 오기 전까지 쓰는 시험용 AGV
 # 글자를 치고 Enter:  m 수동/자동  b 배터리 한 칸 감소  e 선 이탈(E20)
 #                     x GO 무시 켜기/끄기  s STOP 무시 켜기/끄기  p alive 멈춤/다시  q 정상 종료
+#                     l 사람이 출발 칸으로 옮김 (선 이탈 뒤나 길 중간에 섰을 때)
 import json, os, random, sys, threading, time
 import paho.mqtt.client as mqtt
 
 CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mqtt_config.json"), encoding="utf-8"))
 DRIVE_S = float(sys.argv[1]) if len(sys.argv) > 1 else 3.0   # 도착까지 걸리는 시간(초)
-st = {"mv": 0, "mode": "AUTO", "batLv": 5, "at": None}
+st = {"mv": 0, "mode": "AUTO", "batLv": 5, "at": "LOAD"}   # 출발 칸에 놓고 켠 것으로 본다
 ignore_go = ignore_stop = pause_alive = False
 BOOT = random.randint(10000, 99999)   # 켤 때마다 바뀌는 번호
 outbox = {}                           # ACK를 기다리는 사건
@@ -98,7 +99,9 @@ for line in sys.stdin:
         elif key == "b":
             st["batLv"] = max(1, st["batLv"] - 1); print("batLv", st["batLv"])
         elif key == "e":
-            trip += 1; st["mv"] = 0; event("E20")
+            trip += 1; st.update(mv=0, at=None); event("E20")
+        elif key == "l":
+            trip += 1; st.update(mv=0, at="LOAD"); event("STOPPED", at="LOAD")
         elif key == "x":
             ignore_go = not ignore_go; print("GO 무시", ignore_go)
         elif key == "s":
