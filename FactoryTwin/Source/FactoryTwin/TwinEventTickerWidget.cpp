@@ -50,8 +50,9 @@ void UTwinEventTickerWidget::Refresh()
 		TxtEmpty->SetVisibility(Events.Num() == 0 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
 	}
 
+	const int32 Count = FMath::Min(Events.Num(), MaxRows);
 	// 최대 50줄. 줄 위젯은 다시 쓰고 글자만 바꾼다 (새 이벤트 하나에 줄을 새로 만들지 않음)
-	for (int32 Index = 0; Index < Events.Num(); ++Index)
+	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		UTwinEventRowWidget* Row = Cast<UTwinEventRowWidget>(EventRows->GetChildAt(Index));
 		if (!Row)
@@ -66,7 +67,7 @@ void UTwinEventTickerWidget::Refresh()
 		Row->SetEvent(Events[Index]);
 		Row->SetVisibility(ESlateVisibility::Visible);
 	}
-	for (int32 Index = Events.Num(); Index < EventRows->GetChildrenCount(); ++Index)
+	for (int32 Index = Count; Index < EventRows->GetChildrenCount(); ++Index)
 	{
 		if (UWidget* Extra = EventRows->GetChildAt(Index))
 		{

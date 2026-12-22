@@ -6,6 +6,7 @@
 #include "FactoryStateSubsystem.h"
 #include "FactoryApiSubsystem.h"
 #include "TwinBridgeSubsystem.h"
+#include "TwinViewLibrary.h"
 
 #define LOCTEXT_NAMESPACE "TwinAlarm"
 
@@ -15,9 +16,10 @@ namespace
 	const FName ServerEntity(TEXT("SERVER"));
 	const FName RelayEntity(TEXT("RELAY"));
 
-	FText WithBody(const FText& Text, FName BodyId)
+	// "프레스 · 작업 시작", "AGV-001 · 배터리 3칸"
+	FText WithEntity(FName EntityId, const FText& Text)
 	{
-		return BodyId.IsNone() ? Text : FText::Format(LOCTEXT("WithBody", "{0} · {1}"), Text, FText::FromName(BodyId));
+		return FText::Format(LOCTEXT("WithEntity", "{0} · {1}"), UTwinViewLibrary::GetEntityName(nullptr, EntityId), Text);
 	}
 
 	bool ParseStageChanged(EAlarmStage Prev, EAlarmStage Next)
@@ -135,11 +137,40 @@ FText UTwinAlarmSubsystem::GetFieldCodeText(FName Code)
 
 // ---------------- 이벤트 ----------------
 
-void UTwinAlarmSubsystem::AddEvent(FName EntityId, const FText& Text, bool bWarning)
+TArray<FTwinEvent> UTwinAlarmSubsystem::GetEventsForBody(FName BodyId) const
 {
+	return Events.FilterByPredicate([BodyId](const FTwinEvent& Event) { return Event.BodyId == BodyId; });
+}
+
+FName UTwinAlarmSubsystem::FindBodyFor(FName EntityId) const
+{
+	const UGameInstance* GameInstance = GetGameInstance();
+	const UFactoryStateSubsystem* Store = GameInstance ? GameInstance->GetSubsystem<UFactoryStateSubsystem>() : nullptr;
+	if (!Store)
+	{
+		return NAME_None;
+	}
+
+	FAgvState Agv;
+	if (Store->GetAgvState(EntityId, Agv))
+	{
+		return Agv.CarrierBodyId;
+	}
+	FStationState Station;
+	return Store->GetStationState(EntityId, Station) ? Station.BodyId : NAME_None;
+}
+
+void UTwinAlarmSubsystem::AddEvent(FName EntityId, FName BodyId, const FText& Text, bool bWarning)
+{
+	if (BodyId.IsNone())
+	{
+		return;
+	}
+
 	FTwinEvent Event;
 	Event.At = FDateTime::Now();
 	Event.EntityId = EntityId;
+	Event.BodyId = BodyId;
 	Event.Text = Text;
 	Event.bWarning = bWarning;
 
@@ -166,16 +197,16 @@ void UTwinAlarmSubsystem::HandleStationChanged(const FStationState& State)
 	switch (State.Operation)
 	{
 	case EOperationState::Waiting:
-		AddEvent(State.StationId, WithBody(LOCTEXT("EvWait", "허가 대기"), State.BodyId), false);
+		AddEvent(State.StationId, State.BodyId, WithEntity(State.StationId, LOCTEXT("EvWait", "허가 대기")), false);
 		break;
 	case EOperationState::Working:
-		AddEvent(State.StationId, WithBody(LOCTEXT("EvWork", "작업 시작"), State.BodyId), false);
+		AddEvent(State.StationId, State.BodyId, WithEntity(State.StationId, LOCTEXT("EvWork", "작업 시작")), false);
 		break;
 	case EOperationState::Complete:
-		AddEvent(State.StationId, WithBody(LOCTEXT("EvDone", "작업 완료"), State.BodyId), false);
+		AddEvent(State.StationId, State.BodyId, WithEntity(State.StationId, LOCTEXT("EvDone", "작업 완료")), false);
 		break;
 	case EOperationState::Error:
-		AddEvent(State.StationId, WithBody(LOCTEXT("EvFault", "이상 상태 (FAULT)"), State.BodyId), true);
+		AddEvent(State.StationId, State.BodyId, WithEntity(State.StationId, LOCTEXT("EvFault", "이상 상태 (FAULT)")), true);
 		break;
 	default:
 		break; // IDLE은 남기지 않음 (DONE 다음마다 오는 값이라 줄만 늘어남)
@@ -187,42 +218,44 @@ void UTwinAlarmSubsystem::HandleAgvChanged(const FAgvState& State)
 	const FAgvState* Prev = LastAgv.Find(State.AgvId);
 	if (Prev)
 	{
+		const FName BodyId = State.CarrierBodyId;
 		if (Prev->Motion != State.Motion)
 		{
 			if (State.Motion == EAgvMotion::Moving)
 			{
-				AddEvent(State.AgvId, FText::Format(LOCTEXT("EvDepart", "출발 → {0}"),
-					State.NextStationId.IsNone() ? FText::FromString(TEXT("–")) : FText::FromName(State.NextStationId)), false);
+				AddEvent(State.AgvId, BodyId, FText::Format(LOCTEXT("EvDepart", "이동 → {0}"),
+					UTwinViewLibrary::GetStationName(nullptr, State.NextStationId)), false);
 			}
 			else if (!State.bAtStation)
 			{
-				AddEvent(State.AgvId, LOCTEXT("EvStopOnWay", "길 중간에 정지"), false);
+				AddEvent(State.AgvId, BodyId, LOCTEXT("EvStopOnWay", "길 중간에 정지"), false);
 			}
 			else
 			{
 				// 멈춘 곳 = 가던 곳. /state의 at이 조금 늦게 와도 맞게 직전 목적지를 쓴다
 				const FName Arrived = !Prev->NextStationId.IsNone() ? Prev->NextStationId : State.LastStationId;
-				AddEvent(State.AgvId, FText::Format(LOCTEXT("EvArrive", "정차 · {0}"),
-					Arrived.IsNone() ? FText::FromString(TEXT("–")) : FText::FromName(Arrived)), false);
+				// 도착과 동시에 차체가 내려졌으면 방금까지 실려 있던 차체의 기록
+				AddEvent(State.AgvId, BodyId.IsNone() ? Prev->CarrierBodyId : BodyId,
+					FText::Format(LOCTEXT("EvArrive", "{0} · 도착"), UTwinViewLibrary::GetStationName(nullptr, Arrived)), false);
 			}
 		}
 
 		if (Prev->Mode != State.Mode && Prev->Mode != EAgvMode::Unknown && State.Mode != EAgvMode::Unknown)
 		{
-			AddEvent(State.AgvId, State.Mode == EAgvMode::Manual
+			AddEvent(State.AgvId, BodyId, WithEntity(State.AgvId, State.Mode == EAgvMode::Manual
 				? LOCTEXT("EvManual", "운전 수동으로 바뀜")
-				: LOCTEXT("EvAuto", "운전 자동으로 바뀜"), State.Mode == EAgvMode::Manual);
+				: LOCTEXT("EvAuto", "운전 자동으로 바뀜")), State.Mode == EAgvMode::Manual);
 		}
 
 		if (State.BatteryLevel > 0 && Prev->BatteryLevel > 0 && State.BatteryLevel < Prev->BatteryLevel)
 		{
-			AddEvent(State.AgvId, FText::Format(LOCTEXT("EvBattery", "배터리 {0}칸"), State.BatteryLevel),
+			AddEvent(State.AgvId, BodyId, WithEntity(State.AgvId, FText::Format(LOCTEXT("EvBattery", "배터리 {0}칸"), State.BatteryLevel)),
 				State.BatteryLevel <= 1);
 		}
 
 		if (Prev->CarrierBodyId != State.CarrierBodyId && !State.CarrierBodyId.IsNone())
 		{
-			AddEvent(State.AgvId, FText::Format(LOCTEXT("EvLoad", "차체 실음 · {0}"), FText::FromName(State.CarrierBodyId)), false);
+			AddEvent(State.AgvId, BodyId, WithEntity(State.AgvId, LOCTEXT("EvLoad", "차체 실음")), false);
 		}
 	}
 	LastAgv.Add(State.AgvId, State);
@@ -251,7 +284,7 @@ bool UTwinAlarmSubsystem::SetTwinAlarm(const FString& Key, FName Code, FName Ent
 		Alarm.RaisedAt = Now;
 		Alarm.UpdatedAt = Now;
 		Alarms.Add(Alarm);
-		AddEvent(EntityId, Message, true);
+		AddEvent(EntityId, FindBodyFor(EntityId), WithEntity(EntityId, Message), true);
 		return true;
 	}
 
@@ -260,7 +293,7 @@ bool UTwinAlarmSubsystem::SetTwinAlarm(const FString& Key, FName Code, FName Ent
 		// 같은 대상이 더 나빠짐 (데이터 지연 → 연결 끊김)
 		Open->Message = Message;
 		Open->UpdatedAt = Now;
-		AddEvent(EntityId, Message, true);
+		AddEvent(EntityId, FindBodyFor(EntityId), WithEntity(EntityId, Message), true);
 		return true;
 	}
 
@@ -268,7 +301,7 @@ bool UTwinAlarmSubsystem::SetTwinAlarm(const FString& Key, FName Code, FName Ent
 	{
 		Open->Stage = EAlarmStage::Cleared;
 		Open->UpdatedAt = Now;
-		AddEvent(EntityId, FText::Format(LOCTEXT("EvCleared", "{0} 풀림"), Open->Message), false);
+		AddEvent(EntityId, FindBodyFor(EntityId), WithEntity(EntityId, FText::Format(LOCTEXT("EvCleared", "{0} 풀림"), Open->Message)), false);
 		TrimClearedTwinAlarms();
 		return true;
 	}
@@ -390,7 +423,8 @@ void UTwinAlarmSubsystem::SyncFieldFaults(const TArray<FTwinAlarm>& Faults)
 
 			if (Alarm.Stage != EAlarmStage::Cleared)
 			{
-				AddEvent(Alarm.EntityId, FText::Format(LOCTEXT("EvFieldRaised", "이상 발생 · {0}"), Alarm.Message), true);
+				AddEvent(Alarm.EntityId, Alarm.BodyId.IsNone() ? FindBodyFor(Alarm.EntityId) : Alarm.BodyId,
+					WithEntity(Alarm.EntityId, FText::Format(LOCTEXT("EvFieldRaised", "이상 발생 · {0}"), Alarm.Message)), true);
 			}
 			continue;
 		}
@@ -409,7 +443,8 @@ void UTwinAlarmSubsystem::SyncFieldFaults(const TArray<FTwinAlarm>& Faults)
 				const FText StageText = In.Stage == EAlarmStage::Seen ? LOCTEXT("StSeen", "봤다")
 					: In.Stage == EAlarmStage::Cleared ? LOCTEXT("StCleared", "해제")
 					: LOCTEXT("StRaised", "다시 발생");
-				AddEvent(Stored->EntityId, FText::Format(LOCTEXT("EvFieldStage", "{0} · {1}"), FText::FromName(Stored->Code), StageText),
+				AddEvent(Stored->EntityId, Stored->BodyId.IsNone() ? FindBodyFor(Stored->EntityId) : Stored->BodyId,
+					WithEntity(Stored->EntityId, FText::Format(LOCTEXT("EvFieldStage", "{0} · {1}"), FText::FromName(Stored->Code), StageText)),
 					In.Stage == EAlarmStage::Raised);
 			}
 		}

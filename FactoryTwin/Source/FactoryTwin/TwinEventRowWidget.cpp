@@ -3,13 +3,12 @@
 #include "TwinEventRowWidget.h"
 #include "Components/TextBlock.h"
 #include "TwinViewLibrary.h"
+#include "SelectionSubsystem.h"
 #include "TwinPalette.h"
-
-#define LOCTEXT_NAMESPACE "TwinEventRow"
 
 void UTwinEventRowWidget::SetEvent(const FTwinEvent& InEvent)
 {
-	EntityId = InEvent.EntityId;
+	BodyId = InEvent.BodyId;
 
 	if (TxtTime)
 	{
@@ -17,11 +16,7 @@ void UTwinEventRowWidget::SetEvent(const FTwinEvent& InEvent)
 	}
 	if (TxtTarget)
 	{
-		const FText Target =
-			EntityId == TEXT("SERVER") ? LOCTEXT("Server", "서버") :
-			EntityId == TEXT("RELAY") ? LOCTEXT("Relay", "중계") :
-			FText::FromName(EntityId);
-		TxtTarget->SetText(Target);
+		TxtTarget->SetText(FText::FromName(BodyId));
 	}
 	if (TxtText)
 	{
@@ -33,8 +28,10 @@ void UTwinEventRowWidget::SetEvent(const FTwinEvent& InEvent)
 
 FReply UTwinEventRowWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
-	UTwinViewLibrary::SelectEntity(this, EntityId); // 줄을 누르면 그 대상을 고름
+	// 줄을 누르면 그 차체의 기록을 보여 줌 (서버 목록에서 빠진 지난 차체도 고를 수 있음)
+	if (USelectionSubsystem* Selection = GetSelection())
+	{
+		Selection->SelectBody(BodyId);
+	}
 	return FReply::Handled();
 }
-
-#undef LOCTEXT_NAMESPACE

@@ -6,6 +6,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "FactoryStateSubsystem.h"
 #include "TwinBridgeSubsystem.h"
+#include "TwinAlarmSubsystem.h"
 #include "AgvActor.h"
 #include "TwinPerfSubsystem.h"
 #include "TwinPalette.h"
@@ -182,25 +183,37 @@ TArray<FName> UTwinViewLibrary::GetStationIdsInOrder(const UDataTable* StationDe
 	return Ids;
 }
 
-// "P2 차체"
+// "프레스" (P1 같은 번호는 붙이지 않음)
 FText UTwinViewLibrary::GetStationName(const UDataTable* StationDefs, FName StationId)
 {
+	static const TMap<FName, FText> Names = {
+		{ FName(TEXT("LOAD")), LOCTEXT("StLoad", "출발") },
+		{ FName(TEXT("P1")),   LOCTEXT("StP1", "프레스") },
+		{ FName(TEXT("P2")),   LOCTEXT("StP2", "차체") },
+		{ FName(TEXT("P3")),   LOCTEXT("StP3", "도장") },
+		{ FName(TEXT("P4")),   LOCTEXT("StP4", "의장") },
+		{ FName(TEXT("INSP")), LOCTEXT("StInsp", "검사") },
+	};
+	if (const FText* Name = Names.Find(StationId))
+	{
+		return *Name;
+	}
 	const FStationDefRow* Def = FindDef(StationDefs, StationId);
 	return Def ? Def->DisplayName : NameOrDash(StationId);
 }
 
-// "2 P2 차체" (순서 번호 + 이름)
+// "2 차체" (순서 번호 + 이름)
 FText UTwinViewLibrary::GetStationTitle(const UDataTable* StationDefs, FName StationId)
 {
 	const FStationDefRow* Def = FindDef(StationDefs, StationId);
 	if (!Def)
 	{
-		return NameOrDash(StationId);
+		return GetStationName(StationDefs, StationId);
 	}
 	return FText::Format(
 		LOCTEXT("StationTitle", "{0} {1}"),
 		FText::AsNumber(Def->Order),
-		Def->DisplayName);
+		GetStationName(StationDefs, StationId));
 }
 
 // =====================================================================
@@ -267,16 +280,16 @@ void UTwinViewLibrary::GetAgvRowView(
 
 	if (State.Motion == EAgvMotion::Moving)
 	{
-		// "이동 · P3"
-		StateText = FText::Format(LOCTEXT("AgvRowMoving", "이동 · {0}"), NameOrDash(State.NextStationId));
+		// "이동 · 도장"
+		StateText = FText::Format(LOCTEXT("AgvRowMoving", "이동 · {0}"), GetStationName(StationDefs, State.NextStationId));
 		StateColor = AgvMoving;
 	}
 	else
 	{
-		// "정차 · P2", 길 중간에 섰으면 "정차 · 길 중간"
+		// "정차 · 차체", 길 중간에 섰으면 "정차 · 길 중간"
 		StateText = (!State.bAtStation && !State.LastStationId.IsNone())
 			? LOCTEXT("AgvRowStoppedOnWay", "정차 · 길 중간")
-			: FText::Format(LOCTEXT("AgvRowStopped", "정차 · {0}"), NameOrDash(State.LastStationId));
+			: FText::Format(LOCTEXT("AgvRowStopped", "정차 · {0}"), GetStationName(StationDefs, State.LastStationId));
 		StateColor = AgvStopped;
 	}
 }
@@ -331,7 +344,7 @@ bool UTwinViewLibrary::BuildDetail(
 	case ESelectionKind::Station:
 	{
 		Title = GetStationTitle(StationDefs, Target.Id);
-		Subtitle = FText::Format(LOCTEXT("StationSub", "정지 지점 · {0}"), FText::FromName(Target.Id));
+		Subtitle = LOCTEXT("StationSub", "정지 지점");
 
 		FStationState State;
 		if (!Store || !Store->GetStationState(Target.Id, State))
@@ -469,7 +482,7 @@ bool UTwinViewLibrary::BuildDetail(
 
 		Rows.Add(Row(LOCTEXT("Next", "목적지 (to)"), NextName));
 
-		// wa: 기다리는 자리 번호 → "1 · P1 차체"
+		// wa: 기다리는 자리 번호 → "1 · 프레스"
 		{
 			const FName WaitStation = StationIdForOrder(StationDefs, State.WaitAt);
 			const FText WaitText = (State.WaitAt < 0)
@@ -575,39 +588,32 @@ bool UTwinViewLibrary::BuildDetail(
 		Subtitle = LOCTEXT("BodySub", "차체");
 
 		FBodyState Body;
-		if (!Store || !Store->GetBodyState(Target.Id, Body))
+		if (Store && Store->GetBodyState(Target.Id, Body))
+		{
+			FText StateText;
+			FLinearColor StateColor;
+			bool bOutline = false;
+			FText Ignored;
+			GetBodyRowView(WorldContextObject, StationDefs, Target.Id, Ignored, StateText, StateColor, bOutline);
+			Rows.Add(Row(LOCTEXT("BodyState", "차체 상태"), UFactoryStateSubsystem::GetBodyStateLabel(Body.State), StateColor));
+			Rows.Add(Row(LOCTEXT("BodyOrder", "주문"), TextOrDash(Body.OrderText)));
+			Rows.Add(Row(LOCTEXT("BodyResult", "검사 결과"), InspectionText(Body)));
+		}
+		else
 		{
 			Rows.Add(Row(LOCTEXT("BodyState", "차체 상태"), NoData, OfflineGray));
-			return true;
 		}
 
-		FText StateText;
-		FLinearColor StateColor;
-		bool bOutline = false;
-		FText Ignored;
-		GetBodyRowView(WorldContextObject, StationDefs, Target.Id, Ignored, StateText, StateColor, bOutline);
-		Rows.Add(Row(LOCTEXT("BodyState", "차체 상태"), UFactoryStateSubsystem::GetBodyStateLabel(Body.State), StateColor));
-
-		// "3 / 6 · 마지막 완료 P2 차체"
-		int32 Step = 0;
-		int32 Total = 0;
-		GetBodyProgress(StationDefs, Body, Step, Total);
-		Rows.Add(Row(LOCTEXT("BodyStep", "진행"),
-			Body.LastDoneStationId.IsNone()
-				? FText::Format(LOCTEXT("BodyStepNone", "{0} / {1} · 아직 끝낸 공정 없음"), Step, Total)
-				: FText::Format(LOCTEXT("BodyStepDone", "{0} / {1} · 마지막 완료 {2}"), Step, Total,
-					GetStationName(StationDefs, Body.LastDoneStationId))));
-
-		bool bAtStation = false;
-		const FName Where = FindBodyLocation(WorldContextObject, StationDefs, Target.Id, bAtStation);
-		Rows.Add(Row(LOCTEXT("BodyWhere", "지금 위치"),
-			Where.IsNone() ? Dash
-			: bAtStation ? GetStationName(StationDefs, Where)
-			: FText::Format(LOCTEXT("BodyOnAgv", "{0} 위"), FText::FromName(Where))));
-
-		Rows.Add(Row(LOCTEXT("BodyOrder", "주문"), TextOrDash(Body.OrderText)));
-		Rows.Add(Row(LOCTEXT("BodyResult", "검사 결과"), InspectionText(Body)));
-		Rows.Add(Row(LOCTEXT("BodyRx", "마지막 수신"), FormatAge(Body.LastReceivedSeconds)));
+		// 이 차체가 최근 이벤트에 남긴 기록 (시간 + 이벤트). 최신이 위
+		const UTwinAlarmSubsystem* Alarms = UTwinAlarmSubsystem::Get(WorldContextObject);
+		const TArray<FTwinEvent> History = Alarms ? Alarms->GetEventsForBody(Target.Id) : TArray<FTwinEvent>();
+		Rows.Add(Row(LOCTEXT("BodyHistory", "이벤트 기록"), History.IsEmpty()
+			? LOCTEXT("BodyHistoryNone", "아직 없음")
+			: FText::Format(LOCTEXT("BodyHistoryCount", "{0}건"), History.Num())));
+		for (const FTwinEvent& Event : History)
+		{
+			Rows.Add(Row(FormatClock(Event.At), Event.Text, Event.bWarning ? StaleOrange : TextDefault));
+		}
 		return true;
 	}
 
@@ -662,11 +668,7 @@ FText UTwinViewLibrary::GetEntityName(const UDataTable* StationDefs, FName Entit
 {
 	if (EntityId == TEXT("SERVER")) { return LOCTEXT("EntServer", "서버"); }
 	if (EntityId == TEXT("RELAY"))  { return LOCTEXT("EntRelay", "중계"); }
-	if (FindDef(StationDefs, EntityId))
-	{
-		return GetStationName(StationDefs, EntityId);
-	}
-	return NameOrDash(EntityId);
+	return GetStationName(StationDefs, EntityId); // 정지 지점이 아니면 ID 그대로
 }
 
 bool UTwinViewLibrary::SelectEntity(const UObject* WorldContextObject, FName EntityId)
@@ -751,7 +753,7 @@ void UTwinViewLibrary::GetBodyRowView(const UObject* WorldContextObject, const U
 
 	if (Body.State == TEXT("RUN"))
 	{
-		// "P2 · 3/6" (어디 있는지 모르면 "3/6")
+		// "차체 · 3/6" (어디 있는지 모르면 "3/6")
 		int32 Step = 0;
 		int32 Total = 0;
 		GetBodyProgress(StationDefs, Body, Step, Total);
@@ -759,7 +761,7 @@ void UTwinViewLibrary::GetBodyRowView(const UObject* WorldContextObject, const U
 		const FName Where = FindBodyLocation(WorldContextObject, StationDefs, BodyId, bAtStation);
 		const FText Progress = FText::Format(LOCTEXT("BodyProgress", "{0}/{1}"), Step, Total);
 		StateText = bAtStation
-			? FText::Format(LOCTEXT("BodyRunAt", "{0} · {1}"), FText::FromName(Where), Progress)
+			? FText::Format(LOCTEXT("BodyRunAt", "{0} · {1}"), GetStationName(StationDefs, Where), Progress)
 			: Progress;
 		StateColor = AgvMoving; // 진행 = 파랑 (WORK와 같은 계열)
 		return;

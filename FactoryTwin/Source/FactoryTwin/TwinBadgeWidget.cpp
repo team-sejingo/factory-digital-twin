@@ -69,7 +69,7 @@ void UTwinBadgeWidget::RefreshBadge()
     {
         const auto Op=Sim->GetStationOperationAt(StationId,Sim->GetTimeSec());
         const TCHAR* State=Op==EOperationState::Working?TEXT("WORK"):Op==EOperationState::Complete?TEXT("BLOCK"):TEXT("IDLE");
-        TxtBadge->SetText(FText::FromString(FString::Printf(TEXT("%s · %s"),*StationId.ToString(),State)));
+        TxtBadge->SetText(FText::FromString(FString::Printf(TEXT("%s · %s"),*UTwinViewLibrary::GetStationName(nullptr,StationId).ToString(),State)));
         TxtBadge->SetColorAndOpacity(TwinPalette::AccentText()); BadgeBorder->SetBrushColor(FLinearColor::White);
         return;
     }
@@ -83,7 +83,7 @@ void UTwinBadgeWidget::RefreshBadge()
 	// 배지에는 구역색이 필요 없으므로 StationDefs 없이 부름
 	UTwinViewLibrary::GetStationRowView(this, nullptr, StationId, Title, StateText, StateColor, ZoneColor);
 
-	TxtBadge->SetText(FText::Format(LOCTEXT("Badge", "{0} · {1}"), FText::FromName(StationId), StateText));
+	TxtBadge->SetText(FText::Format(LOCTEXT("Badge", "{0} · {1}"), UTwinViewLibrary::GetStationName(nullptr, StationId), StateText));
 	BadgeBorder->SetBrushColor(FLinearColor(1,1,1,.94f));
 	FStationState State;
 	const UFactoryStateSubsystem* Store = GetFactoryStore();

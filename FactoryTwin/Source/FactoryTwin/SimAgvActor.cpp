@@ -11,6 +11,7 @@
 #include "AgvActor.h"
 #include "Components/WidgetComponent.h"
 #include "TwinSimLabelWidget.h"
+#include "TwinViewLibrary.h"
 
 ASimAgvActor::ASimAgvActor()
 {
@@ -94,7 +95,7 @@ void ASimAgvActor::Tick(float DeltaSeconds)
 	static const TCHAR* TypeText[] = { TEXT("MOVE"), TEXT("WAIT"), TEXT("BLOCK"), TEXT("WORK") };
 	const FName Where = (Seg.Type == ESimSegmentType::Move) ? Seg.To : Seg.StationId;
 	if(auto* Badge=Cast<UTwinSimLabelWidget>(ScreenLabel->GetUserWidgetObject()))
-		Badge->SetLabel(FString::Printf(TEXT("SIM-%d  %s %s"),SimAgvId,*Where.ToString(),TypeText[static_cast<uint8>(Seg.Type)]));
+		Badge->SetLabel(FString::Printf(TEXT("SIM-%d  %s %s"),SimAgvId,*UTwinViewLibrary::GetStationName(nullptr,Where).ToString(),TypeText[static_cast<uint8>(Seg.Type)]));
 }
 
 float ASimAgvActor::DistanceFor(const FSimSegment& Seg, int32 QueueIndex, double T, bool& bOutMoving) const

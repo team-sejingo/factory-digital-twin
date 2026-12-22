@@ -24,11 +24,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Twin|View")
 	static TArray<FName> GetStationIdsInOrder(const UDataTable* StationDefs);
 
-	// "P2 차체". 정의에 없으면 ID 그대로
+	// 실제 공정 이름: P1 → "프레스", INSP → "검사". 정의에 없으면 ID 그대로, None이면 "–".
+	// 공정 ID를 화면에 보여 줄 때는 모두 이 함수를 쓴다 (StationDefs는 없어도 됨)
 	UFUNCTION(BlueprintPure, Category = "Twin|View")
 	static FText GetStationName(const UDataTable* StationDefs, FName StationId);
 
-	// "2 P2 차체" (번호 + 이름)
+	// "2 차체" (번호 + 이름)
 	UFUNCTION(BlueprintPure, Category = "Twin|View")
 	static FText GetStationTitle(const UDataTable* StationDefs, FName StationId);
 
@@ -70,7 +71,7 @@ public:
 
 	// 스트립 칸에 쓰는 AGV 표시. 정차 중이면 "▲ AGV-001"(bHere), 오는 중이면 "→ AGV-001"
 	// ---- 실습 08 ----
-	// 알림·이벤트의 대상 이름: 정지 지점이면 "P2 차체", SERVER → "서버", RELAY → "중계", 그 밖은 ID
+	// 알림·이벤트의 대상 이름: 정지 지점이면 "차체", SERVER → "서버", RELAY → "중계", 그 밖은 ID
 	UFUNCTION(BlueprintPure, Category = "Twin|View")
 	static FText GetEntityName(const UDataTable* StationDefs, FName EntityId);
 

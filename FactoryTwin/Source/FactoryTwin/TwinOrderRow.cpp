@@ -18,7 +18,7 @@ void UTwinRunningOrderCard::SetOrder(const FTwinOrder& Order)
     ShowOrder(Order);
     BodyNumber->SetText(FText::FromString(Order.BodyId));
     UBorder* Bars[] = {Departure,P1,P2,P3,P4,Inspection};
-    const TCHAR* Steps[] = {TEXT("출발"),TEXT("P1"),TEXT("P2"),TEXT("P3"),TEXT("P4"),TEXT("검사")};
+    const TCHAR* Steps[] = {TEXT("출발"),TEXT("프레스"),TEXT("차체"),TEXT("도장"),TEXT("의장"),TEXT("검사")};
     const int32 Completed=FMath::Clamp(Order.Completed,0,6);
     for(int32 Index=0;Index<6;++Index)
         Bars[Index]->SetBrushColor(Index<Completed ? TwinPalette::Accent() : TwinPalette::Line());

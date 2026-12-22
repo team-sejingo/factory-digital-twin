@@ -23,7 +23,8 @@ void UTwinDetailRowWidget::SetRow(const FTwinDetailRow& Row, bool bForce)
 			|| Row.Label.EqualTo(NSLOCTEXT("TwinView", "Body", "현재 차체"))
 			|| Row.Label.EqualTo(NSLOCTEXT("TwinView", "BatteryRow", "배터리"))
 			|| Row.Label.EqualTo(NSLOCTEXT("TwinView", "Carrier", "적재 차체"))
-			|| Row.Label.EqualTo(NSLOCTEXT("TwinView", "BodyResult", "검사 결과"));
+			|| Row.Label.EqualTo(NSLOCTEXT("TwinView", "BodyResult", "검사 결과"))
+			|| Row.Label.EqualTo(NSLOCTEXT("TwinView", "BodyHistory", "이벤트 기록"));
 		if (WidgetTree)
 			if (UBorder* Root = Cast<UBorder>(WidgetTree->RootWidget))
 				Root->SetPadding(FMargin(0, bNewSection ? 22.f : 7.f, 0, 7.f));
