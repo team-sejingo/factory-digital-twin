@@ -1,6 +1,7 @@
 #include "TwinSimulationWidget.h"
 #include "SimulationSubsystem.h"
 #include "TwinPalette.h"
+#include "TwinViewLibrary.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -82,7 +83,7 @@ void UTwinSimulationWidget::NativeOnInitialized()
     auto* IS=Left->AddChildToVerticalBox(InputScroll);IS->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     for(int32 I=0;I<6;++I)
     {
-        auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Inputs,R,FMargin(0,10));Add(R,Text(FString::Printf(TEXT("%s %s"),SimulationStationIds[I],Labels[I]),12,true),true);
+        auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Inputs,R,FMargin(0,10));Add(R,Text(Labels[I],12,true),true);
         auto* Spin=Input(Defaults[I]);Times.Add(Spin);Add(R,Spin);Add(R,Text(TEXT("초"),11),false,FMargin(6,0,0,0));
     }
     auto* Move=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Inputs,Move,FMargin(0,18,0,12));Add(Move,Text(TEXT("구간 이동"),12,true),true);Travel=Input(18);Add(Move,Travel);Add(Move,Text(TEXT("초"),11),false,FMargin(6,0,0,0));
@@ -137,7 +138,7 @@ void UTwinSimulationWidget::NativeOnInitialized()
     Add(Bottom,Text(TEXT("공정별 작업 가동률"),12,true),FMargin(0,0,0,10));auto* Utils=WidgetTree->ConstructWidget<UHorizontalBox>();Add(Bottom,Utils,FMargin(0));
     for(int32 I=0;I<6;++I)
     {
-        auto* V=WidgetTree->ConstructWidget<UVerticalBox>();Add(Utils,V,true,FMargin(0,0,I==5?0:18,0));auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(V,R,FMargin(0,0,0,8));Add(R,Text(FString::Printf(TEXT("%s %s"),SimulationStationIds[I],Labels[I]),11),true);
+        auto* V=WidgetTree->ConstructWidget<UVerticalBox>();Add(Utils,V,true,FMargin(0,0,I==5?0:18,0));auto* R=WidgetTree->ConstructWidget<UHorizontalBox>();Add(V,R,FMargin(0,0,0,8));Add(R,Text(Labels[I],11),true);
         auto* Val=Text(TEXT("—"),12,true);Val->SetColorAndOpacity(TwinPalette::AccentText());UtilValues.Add(Val);Add(R,Val);
         auto* Bar=WidgetTree->ConstructWidget<UProgressBar>();FProgressBarStyle S;S.SetBackgroundImage(FSlateRoundedBoxBrush(TwinPalette::ChipGreyBg(),3.f));S.SetFillImage(FSlateRoundedBoxBrush(FLinearColor::White,3.f));Bar->SetWidgetStyle(S);Bar->SetFillColorAndOpacity(TwinPalette::Accent());
         auto* Size=WidgetTree->ConstructWidget<USizeBox>();Size->SetHeightOverride(6);Size->AddChild(Bar);Add(V,Size,FMargin(0));UtilBars.Add(Bar);
@@ -188,7 +189,7 @@ void UTwinSimulationWidget::Refresh()
     if(S->GetResultFor(S->GetSelectedAgvCount(),Selected))
     {
         const float Util=Selected.Utilization.FindRef(BusyStation);
-        SelectedDetails->SetText(FText::FromString(FString::Printf(TEXT("선택한 AGV %d대\n%s 작업 가동률 %.1f%% · 대기 %.0f초"),S->GetSelectedAgvCount(),*BusyStation.ToString(),100*Util,Selected.WaitTotalSec.FindRef(BusyStation))));
+        SelectedDetails->SetText(FText::FromString(FString::Printf(TEXT("선택한 AGV %d대\n%s 작업 가동률 %.1f%% · 대기 %.0f초"),S->GetSelectedAgvCount(),*UTwinViewLibrary::GetStationName(nullptr,BusyStation).ToString(),100*Util,Selected.WaitTotalSec.FindRef(BusyStation))));
     }
     else SelectedDetails->SetText(FText::FromString(TEXT("계산 후 막대를 선택하면 공정 정보를 표시합니다.")));
     for(int32 I=0;I<5;++I)StyleButton(SpeedButtons[I],FMath::IsNearlyEqual(S->GetSpeed(),Speeds[I]));FSimResult R;const bool Found=S->GetResultFor(S->GetSelectedAgvCount(),R);

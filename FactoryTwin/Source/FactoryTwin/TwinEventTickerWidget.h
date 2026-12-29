@@ -36,6 +36,8 @@ protected:
 	TObjectPtr<UTextBlock> TxtEmpty;   // "아직 이벤트 없음"
 
 private:
+	static constexpr int32 MaxRows = 50;
+
 	UFUNCTION()
 	void HandleEventAdded(const FTwinEvent& Event);
 };

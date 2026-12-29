@@ -39,6 +39,7 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	UPROPERTY(Transient) TObjectPtr<class UCanvasPanel> LivePage;
+	UPROPERTY(Transient) TObjectPtr<class UBorder> HeaderBackdrop;
 	UPROPERTY(Transient) TObjectPtr<class UTwinSimulationWidget> SimulationPage;
 	UPROPERTY() TSubclassOf<class UTwinOrderWidget> OrderClass;
 	UPROPERTY(Transient) TObjectPtr<class UTwinOrderWidget> OrderPage;

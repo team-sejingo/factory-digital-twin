@@ -322,6 +322,10 @@ struct FTwinEvent
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Twin")
 	FName EntityId;
 
+	// 이 이벤트가 일어난 차체. 최근 이벤트와 차체 기록은 이 값을 기준으로 보여 준다
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Twin")
+	FName BodyId;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Twin")
 	FText Text;
 

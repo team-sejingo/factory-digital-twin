@@ -18,6 +18,7 @@
 #include "StationActor.h"
 #include "SelectionSubsystem.h"
 #include "SimAgvActor.h"
+#include "TwinViewLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/CameraActor.h"
@@ -322,7 +323,7 @@ bool USimulationSubsystem::ApplyJson(const FString& Body, FString& OutError)
     ResultDescription=FString::Printf(TEXT("계산 조건 · %s · %.0f초\n"),ModelName==TEXT("traffic-v2")?TEXT("차량 간격 반영"):*ModelName,Duration);
     const TSharedPtr<FJsonObject>* Input=nullptr;
     if(Root->TryGetObjectField(TEXT("stationTimes"),Input))
-        for(const auto& Id:KnownStations()){double V=0;if((*Input)->TryGetNumberField(Id.ToString(),V)) ResultDescription+=FString::Printf(TEXT("%s %.1f초  "),*Id.ToString(),V);}
+        for(const auto& Id:KnownStations()){double V=0;if((*Input)->TryGetNumberField(Id.ToString(),V)) ResultDescription+=FString::Printf(TEXT("%s %.1f초  "),*UTwinViewLibrary::GetStationName(nullptr,Id).ToString(),V);}
 	Results = MoveTemp(Parsed);
 	DurationSec = Duration;
 	TimeSec = 0.0;

@@ -15,6 +15,7 @@ namespace TwinPalette
 
 	// GT-25: light surfaces and semantic UI colors (3D lamp colors stay independent).
 	inline FLinearColor ScreenBg()     { return Hex(TEXT("E9EFF8")); }
+	inline FLinearColor SceneBg()      { return Hex(TEXT("DFE0E3")); } // 3D 배경이 톤매핑을 거쳐 화면에 보이는 색
 	inline FLinearColor CardBg()       { return FLinearColor::White; }
 	inline FLinearColor Accent()       { return Hex(TEXT("2563EB")); }
 	inline FLinearColor AccentText()   { return Hex(TEXT("1D4ED8")); }

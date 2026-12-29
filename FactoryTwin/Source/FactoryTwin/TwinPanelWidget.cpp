@@ -9,6 +9,7 @@
 #include "SelectionSubsystem.h"
 #include "TwinSimulationWidget.h"
 #include "TwinOrderWidget.h"
+#include "TwinChatWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
@@ -51,6 +52,14 @@ void UTwinPanelWidget::NativeConstruct()
 			S->SetAnchors(A); S->SetOffsets(O); S->SetAlignment(Align); S->SetZOrder(Z); S->SetAutoSize(Auto);
 		}
 		auto* L=Canvas->AddChildToCanvas(LivePage); L->SetAnchors(FAnchors(0,0,1,1)); L->SetOffsets(FMargin(0)); L->SetZOrder(1);
+		// 상단 UI 뒤를 막는 띠. 카드 배경이 투명해서 3D 공정 배지가 글자 사이로 비치던 것을 가린다.
+		// 상태바·공정 칸(ZOrder 1)보다 뒤, 3D 배지보다 앞
+		HeaderBackdrop=WidgetTree->ConstructWidget<UBorder>();
+		HeaderBackdrop->SetBrush(FSlateRoundedBoxBrush(TwinPalette::SceneBg(),0.f));
+		auto* H=Canvas->AddChildToCanvas(HeaderBackdrop); H->SetAnchors(FAnchors(0,0,1,0)); H->SetOffsets(FMargin(0,0,0,172)); H->SetZOrder(0);
+		auto* Chat=CreateWidget<UTwinChatWidget>(GetOwningPlayer(),UTwinChatWidget::StaticClass());
+		auto* ChatSlot=LivePage->AddChildToCanvas(Chat); ChatSlot->SetZOrder(4);
+		Chat->Dock(this,ChatSlot);
 		SimulationPage=CreateWidget<UTwinSimulationWidget>(GetOwningPlayer(),UTwinSimulationWidget::StaticClass());
 		auto* S=Canvas->AddChildToCanvas(SimulationPage); S->SetAnchors(FAnchors(0,0,1,1)); S->SetOffsets(FMargin(16,76,16,16)); S->SetZOrder(2);
 		if(OrderClass)
@@ -91,6 +100,7 @@ void UTwinPanelWidget::HandlePageMode(ETwinViewMode Mode)
         if(LivePage->GetChildrenCount()>0)ClearHeader(LivePage->GetChildAt(0));
     }
 	if(LivePage) LivePage->SetVisibility(Mode==ETwinViewMode::Live?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
+	if(HeaderBackdrop) HeaderBackdrop->SetVisibility(Mode==ETwinViewMode::Live?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
 	if(OrderPage) OrderPage->SetVisibility(Mode==ETwinViewMode::Order?ESlateVisibility::Visible:ESlateVisibility::Collapsed);
 	if(SimulationPage) SimulationPage->SetVisibility(Mode==ETwinViewMode::Simulation?ESlateVisibility::SelfHitTestInvisible:ESlateVisibility::Collapsed);
 }

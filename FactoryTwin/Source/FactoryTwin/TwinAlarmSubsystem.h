@@ -21,7 +21,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnTwinEventAdded, const FTwinEvent&
 //    0.5초마다 조건을 다시 보고, 조건이 풀리면 '해제'로 바꾼다
 //
 // 이벤트는 서버가 이벤트 흐름을 주지 않으므로 저장소 방송(OnStationChanged·OnAgvChanged)에서
-// "값이 바뀐 순간"을 골라 만든다. 최근 50개만 둔다.
+// "값이 바뀐 순간"을 골라 만든다. 차체 기준이라 차체와 관계없는 일(서버 끊김, 빈 AGV 이동 등)은 남기지 않는다.
 UCLASS()
 class FACTORYTWIN_API UTwinAlarmSubsystem : public UGameInstanceSubsystem
 {
@@ -48,11 +48,15 @@ public:
 	// 최신이 앞 (C++ 전용: 복사하지 않으려고 참조로 돌려줌)
 	const TArray<FTwinEvent>& GetEvents() const { return Events; }
 
+	// 이 차체의 지난 이벤트. 최신이 앞
+	TArray<FTwinEvent> GetEventsForBody(FName BodyId) const;
+
 	// FactoryApiSubsystem이 /state를 받을 때마다 부른다. 목록에 없는 현장 이상은 지운다
 	void SyncFieldFaults(const TArray<FTwinAlarm>& Faults);
 
+	// BodyId가 None이면 남기지 않는다
 	UFUNCTION(BlueprintCallable, Category = "Twin|Alarm")
-	void AddEvent(FName EntityId, const FText& Text, bool bWarning);
+	void AddEvent(FName EntityId, FName BodyId, const FText& Text, bool bWarning);
 
 	// 현장 코드 설명 (아는 것만). 모르면 빈 글자
 	UFUNCTION(BlueprintPure, Category = "Twin|Alarm")
@@ -64,7 +68,8 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Twin|Alarm")
 	FOnTwinEventAdded OnEventAdded;
 
-	static constexpr int32 MaxEvents = 50;
+	// 지난 차체의 기록까지 볼 수 있게 넉넉히 둔다 (최근 이벤트 칸은 이 중 앞의 50개만 보여 줌)
+	static constexpr int32 MaxEvents = 2000;
 	// 해제된 트윈 알림은 최근 것 몇 개만 남긴다 (목록이 끝없이 길어지지 않게)
 	static constexpr int32 MaxClearedTwinAlarms = 8;
 
@@ -78,6 +83,9 @@ private:
 	TMap<FName, FAgvState> LastAgv;
 
 	FTSTicker::FDelegateHandle TickerHandle;
+
+	// 이 공정·AGV에 지금 있는 차체. 없으면 None
+	FName FindBodyFor(FName EntityId) const;
 
 	bool Tick(float DeltaTime);
 	void EvaluateTwinAlarms();
